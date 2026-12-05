@@ -515,9 +515,14 @@
           <div class="obs-group">
             <div class="obs-group-header">
               <span class="obs-group-title">Параметры сегодняшнего эфира</span>
-              <button id="btnApplyPresetDefaults" class="btn btn-sm" title="Подставить дефолтное название и игру из выбранного пресета">
-                ↺ Из пресета
-              </button>
+              <div style="display:flex; gap:6px;">
+                <button id="btnTwitchPull" class="btn btn-sm" title="Подставить текущее название и категорию с вашего Twitch-канала">
+                  🟣 С Twitch
+                </button>
+                <button id="btnApplyPresetDefaults" class="btn btn-sm" title="Подставить дефолтное название и игру из выбранного пресета">
+                  ↺ Из пресета
+                </button>
+              </div>
             </div>
 
             <div class="field">
@@ -547,6 +552,7 @@
                 placeholder="Например: CS2 / Just Chatting"
               />
             </div>
+            <div id="twitchLiveHint" class="hint-text" style="display:none; margin-top:-2px;"></div>
           </div>
 
           <div class="obs-group">
@@ -818,6 +824,25 @@
             <div class="field">
               <label for="inpStreamerName">Никнейм / Название канала ({streamer})</label>
               <input type="text" id="inpStreamerName" class="obs-input" placeholder="CHRDK" />
+            </div>
+            <div class="field">
+              <label for="inpTwitchChannel">🟣 Twitch-канал — откуда брать название и категорию</label>
+              <div style="display:flex; gap:6px;">
+                <input type="text" id="inpTwitchChannel" class="obs-input" style="flex:1;" placeholder="ник или https://twitch.tv/ник" autocomplete="off" />
+                <button type="button" id="btnTwitchCheck" class="btn btn-sm">Проверить</button>
+              </div>
+              <span class="hint-text">Пусто = ник берётся из кнопки «Twitch» под постом. Данные отдаёт публичный сервис decapi.me — без входа в Twitch и без ключей.</span>
+              <div id="twitchCheckResult" class="hint-text" style="white-space:pre-wrap;"></div>
+            </div>
+            <div class="toggle-row">
+              <div class="toggle-info">
+                <span class="toggle-title">Подтягивать с Twitch при старте эфира</span>
+                <span class="toggle-sub">Перед автопостом название и категория с Twitch заменят поля на вкладке «Эфир». Если Twitch не ответит — пост уйдёт с тем, что в доке</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkTwitchAutoFetch" checked />
+                <span class="slider"></span>
+              </label>
             </div>
           </div>
 
@@ -3385,7 +3410,7 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
   ============================================================================ */
   (function () {
     'use strict';
-    const APP_VERSION = '2.0.0-beta.1';
+    const APP_VERSION = '2.0.0-beta.2';
     const DEFAULT_STREAMER = 'Стример';
 
     // ----------------------------- Utilities -----------------------------
@@ -3629,6 +3654,8 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
         test: { target: 'dm', dmChatId: '', dmName: '', autoDeleteSec: 60, demoFinal: true, demoFinalSec: 15, pin: false },
         // Мастер первого запуска: шаг и признак завершения.
         onboarding: { step: 1, started: false, done: false, dismissed: false },
+        // Twitch: откуда подтягивать название и категорию эфира (пусто = ник из кнопки Twitch).
+        twitch: { channel: '', autoFetch: true },
         presets: presets
       };
     }
@@ -3646,6 +3673,7 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
         obs: Object.assign({}, d.obs, config.obs || {}),
         automation: Object.assign({}, d.automation, config.automation || {}),
         test: Object.assign({}, d.test, config.test || {}),
+        twitch: Object.assign({}, d.twitch, config.twitch || {}),
         // У тех, кто уже настроил Telegram до появления мастера, он не показывается.
         onboarding: Object.assign({}, d.onboarding, config.onboarding || ((config.providers && config.providers.telegram && config.providers.telegram.botToken) ? { done: true } : {})),
         providers: {
@@ -4997,6 +5025,129 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
     }
     function broadcast() { renderHeaderAndBanners(); }
 
+    // ----------------------------- Twitch: название и категория эфира -----------------------------
+    // Публичный сервис DecAPI (decapi.me) отдаёт название и категорию канала простым текстом:
+    // без входа в Twitch, без ключей, с CORS «*» (работает и с GitHub Pages, и из офлайн-файла).
+    // Сервис кэширует ответ до 3 минут, поэтому меняйте название на Twitch заранее.
+    const TWITCH_INFO_BASE = 'https://decapi.me/twitch/';
+    const TWITCH_RESERVED = ['videos', 'directory', 'settings', 'search', 'downloads', 'jobs', 'p', 'popout', 'subs', 'wallet', 'inventory', 'drops', 'friends', 'messages', 'turbo', 'prime'];
+    const TWITCH_ERROR_RE = /^(user not found|an error occurred|a channel name has to be specified|twitch username cannot be empty|string expected|channel not found|invalid (channel|user))/i;
+    function twitchParseLogin(raw) {
+      let v = String(raw || '').trim();
+      if (!v) return '';
+      const m = v.match(/twitch\.tv\/(?:popout\/)?([A-Za-z0-9_]{1,25})/i);
+      if (m) v = m[1];
+      v = v.replace(/^@/, '').toLowerCase();
+      if (!/^[a-z0-9_]{3,25}$/.test(v) || TWITCH_RESERVED.indexOf(v) !== -1) return '';
+      return v;
+    }
+    function twitchChannelFromButtons(cfg) {
+      const active = (cfg.presets || []).find(function (p) { return p.id === cfg.stream.activePresetId; });
+      const list = (active ? [active] : []).concat(cfg.presets || []);
+      for (let i = 0; i < list.length; i++) {
+        const btns = (list[i] && list[i].buttons) || [];
+        for (let j = 0; j < btns.length; j++) {
+          const b = btns[j];
+          if (b && b.url && /twitch\.tv\//i.test(b.url)) { const login = twitchParseLogin(b.url); if (login) return login; }
+        }
+      }
+      return '';
+    }
+    function twitchResolveChannel(cfg) {
+      cfg = cfg || App.config;
+      return twitchParseLogin(cfg.twitch && cfg.twitch.channel) || twitchChannelFromButtons(cfg);
+    }
+    function twitchAutoEnabled(cfg) {
+      cfg = cfg || App.config;
+      return Boolean(cfg.twitch && cfg.twitch.autoFetch !== false && twitchResolveChannel(cfg));
+    }
+    function twitchErrText(e) {
+      const m = (e && e.message) ? e.message : String(e || '');
+      if (/failed to fetch|networkerror|load failed|network request failed/i.test(m)) return 'нет связи с decapi.me (сервис названия Twitch)';
+      if (/user not found|channel not found/i.test(m)) return 'канал не найден на Twitch — проверьте ник';
+      return m || 'неизвестная ошибка';
+    }
+    async function twitchFetchText(path, timeoutMs) {
+      const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      const timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, timeoutMs);
+      try {
+        const res = await fetch(TWITCH_INFO_BASE + path, { method: 'GET', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined });
+        const text = String(await res.text()).replace(/\s+/g, ' ').trim();
+        if (!res.ok) throw new Error('decapi.me ответил HTTP ' + res.status + (text && text.length < 120 && text.charAt(0) !== '<' ? ': ' + text : ''));
+        if (text.charAt(0) === '<' || text.length > 300) throw new Error('decapi.me вернул неожиданный ответ');
+        if (TWITCH_ERROR_RE.test(text)) throw new Error(text);
+        return text;
+      } catch (e) {
+        if (e && e.name === 'AbortError') throw new Error('decapi.me не ответил за ' + Math.round(timeoutMs / 1000) + ' с');
+        throw e;
+      } finally { clearTimeout(timer); }
+    }
+    async function twitchFetchInfo(login, timeoutMs) {
+      timeoutMs = timeoutMs || 8000;
+      const enc = encodeURIComponent(login);
+      const out = await Promise.all([
+        twitchFetchText('title/' + enc, timeoutMs),
+        twitchFetchText('game/' + enc, timeoutMs).catch(function () { return ''; })
+      ]);
+      return { login: login, title: out[0], category: out[1], at: Date.now() };
+    }
+    function twitchApplyInfo(info) {
+      const cfg = App.config;
+      if (info.title) cfg.stream.title = info.title;
+      if (info.category) cfg.stream.category = info.category;
+      App.twitchLast = info;
+      persistConfig();
+      renderLiveTabFields();
+      scheduleCardPreviewRefresh();
+    }
+    // Запрос стартует сразу при старте эфира (во время 10-секундного буфера), а ждём его перед отправкой.
+    function twitchStartPrefetch() {
+      if (!twitchAutoEnabled()) { App.twitchPrefetch = null; return; }
+      const login = twitchResolveChannel();
+      App.twitchPrefetch = twitchFetchInfo(login, 8000).then(
+        function (info) { return { ok: true, info: info }; },
+        function (e) { return { ok: false, login: login, error: twitchErrText(e) }; }
+      );
+    }
+    async function twitchApplyForAutopost() {
+      if (!twitchAutoEnabled()) { App.twitchPrefetch = null; return; }
+      if (!App.twitchPrefetch) twitchStartPrefetch();
+      const pending = App.twitchPrefetch;
+      App.twitchPrefetch = null;
+      const r = await Promise.race([pending, new Promise(function (resolve) {
+        setTimeout(function () { resolve({ ok: false, error: 'decapi.me не ответил за 9 с' }); }, 9000);
+      })]);
+      if (r.ok && (r.info.title || r.info.category)) {
+        twitchApplyInfo(r.info);
+        autopilotLog('info', 'twitch', 'Название и категория взяты с twitch.tv/' + r.info.login + ': «' + (r.info.title || '—') + '»' + (r.info.category ? ' • ' + r.info.category : ''));
+      } else if (r.ok) {
+        autopilotLog('warn', 'twitch', 'На Twitch-канале ' + r.info.login + ' не заданы название и категория — пост уйдёт с данными из дока.');
+      } else {
+        autopilotLog('warn', 'twitch', 'Не удалось взять название с Twitch: ' + r.error + '. Пост уйдёт с названием из дока.');
+      }
+    }
+    function renderTwitchUi() {
+      const cfg = App.config;
+      if (!cfg) return;
+      const login = twitchResolveChannel(cfg);
+      const own = twitchParseLogin(cfg.twitch && cfg.twitch.channel);
+      const inp = $('inpTwitchChannel');
+      if (inp) {
+        const fromBtn = twitchChannelFromButtons(cfg);
+        inp.placeholder = fromBtn ? fromBtn + ' (из кнопки Twitch)' : 'ник или https://twitch.tv/ник';
+      }
+      const hint = $('twitchLiveHint');
+      if (hint) {
+        if (twitchAutoEnabled(cfg)) {
+          hint.style.display = '';
+          hint.textContent = '🟣 При старте эфира название и категория подтянутся с twitch.tv/' + login + (own ? '' : ' (ник из кнопки)') + '.';
+        } else {
+          hint.style.display = 'none';
+          hint.textContent = '';
+        }
+      }
+    }
+
     async function onObsStreamStarted() {
       const cfg = App.config;
       const rt = App.runtime;
@@ -5018,6 +5169,7 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
         autopilotLog('warn', 'autopilot', 'Анти-спам (защита от реконнекта): до конца кулдауна осталось ' + cooldownRem + ' мин. Автопост пропущен. Нажмите «Опубликовать сейчас», если это новый эфир.');
         return;
       }
+      twitchStartPrefetch();
       const delay = cfg.automation.startDelaySeconds;
       if (delay <= 0) { await executeStartPublish('auto'); return; }
       clearCountdown();
@@ -5117,6 +5269,10 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
         App.autopilot.phase = 'publishing';
         App.autopilot.canForcePostAfterSkip = false;
         renderHeaderAndBanners();
+      }
+      if (trigger === 'auto') {
+        try { await twitchApplyForAutopost(); }
+        catch (e) { autopilotLog('warn', 'twitch', 'Twitch: ' + twitchErrText(e)); }
       }
       const textHtml = renderTemplateHtml(preset.templateHtml, {
         streamer: cfg.stream.streamerName, title: cfg.stream.title, category: cfg.stream.category
@@ -6159,6 +6315,7 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       if (document.activeElement !== sel) sel.value = cfg.stream.activePresetId;
       const ti = $('inpStreamTitle'); if (document.activeElement !== ti) ti.value = cfg.stream.title || '';
       const ci = $('inpStreamCategory'); if (document.activeElement !== ci) ci.value = cfg.stream.category || '';
+      renderTwitchUi();
     }
 
     function populatePresetEditorFields() {
@@ -6260,6 +6417,9 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
         if (isCheck) el.checked = Boolean(val); else el.value = val == null ? '' : val;
       };
       setIf('inpStreamerName', cfg.stream.streamerName);
+      setIf('inpTwitchChannel', (cfg.twitch && cfg.twitch.channel) || '');
+      setIf('chkTwitchAutoFetch', !cfg.twitch || cfg.twitch.autoFetch !== false, true);
+      renderTwitchUi();
       setIf('chkTgEnabled', cfg.providers.telegram.enabled, true);
       setIf('inpTgBotToken', cfg.providers.telegram.botToken);
       setIf('inpTgChatId', cfg.providers.telegram.chatId);
@@ -6460,6 +6620,22 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
           showToast('Подставлены заголовок и категория из пресета');
           scheduleCardPreviewRefresh();
         }
+      });
+
+      $('btnTwitchPull').addEventListener('click', async function () {
+        const login = twitchResolveChannel();
+        if (!login) { showToast('Укажите Twitch-канал: ⚙️ Настройки → Профиль стримера', 'err'); return; }
+        const btn = this;
+        const label = btn.textContent;
+        btn.disabled = true; btn.textContent = '⏳ Twitch…';
+        try {
+          const info = await twitchFetchInfo(login, 10000);
+          if (!info.title && !info.category) { showToast('На Twitch-канале ' + login + ' не задано название', 'err'); return; }
+          twitchApplyInfo(info);
+          showToast('С Twitch: «' + (info.title || '—') + '»' + (info.category ? ' • ' + info.category : ''));
+        } catch (e) {
+          showToast('Twitch: ' + twitchErrText(e), 'err');
+        } finally { btn.disabled = false; btn.textContent = label; }
       });
 
       const handleStreamDraftInput = function () {
@@ -6671,6 +6847,37 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
         this.textContent = isPass ? 'Скрыть' : 'Показать';
       });
 
+      $('inpTwitchChannel').addEventListener('change', function (e) {
+        const raw = e.target.value.trim();
+        const login = twitchParseLogin(raw);
+        if (raw && !login) { showToast('Не похоже на ник Twitch — вставьте ник или ссылку twitch.tv/ник', 'err'); return; }
+        App.config.twitch = Object.assign({}, App.config.twitch, { channel: login });
+        e.target.value = login;
+        persistConfig(); renderTwitchUi();
+        showToast(login ? 'Twitch-канал: ' + login : 'Twitch-канал берётся из кнопки под постом');
+      });
+      $('chkTwitchAutoFetch').addEventListener('change', function (e) {
+        App.config.twitch = Object.assign({}, App.config.twitch, { autoFetch: e.target.checked });
+        persistConfig(); renderTwitchUi();
+        showToast(e.target.checked ? 'Название и категория будут браться с Twitch при старте' : 'Название берётся только из дока');
+      });
+      $('btnTwitchCheck').addEventListener('click', async function () {
+        const out = $('twitchCheckResult');
+        const typed = $('inpTwitchChannel').value.trim();
+        const login = typed ? twitchParseLogin(typed) : twitchResolveChannel();
+        if (!login) { out.textContent = typed ? '❌ Не похоже на ник Twitch.' : '❌ Впишите ник Twitch или добавьте кнопку со ссылкой twitch.tv/ник.'; out.style.color = '#ff7b72'; return; }
+        const btn = this; btn.disabled = true;
+        out.textContent = '⏳ Спрашиваю Twitch про ' + login + '…'; out.style.color = '';
+        try {
+          const info = await twitchFetchInfo(login, 10000);
+          out.textContent = '✅ twitch.tv/' + login + '\nНазвание: ' + (info.title || '— не задано') + '\nКатегория: ' + (info.category || '— не задана');
+          out.style.color = '#7ee787';
+        } catch (e) {
+          out.textContent = '❌ ' + twitchErrText(e);
+          out.style.color = '#ff7b72';
+        } finally { btn.disabled = false; }
+      });
+
       $('inpStreamerName').addEventListener('change', async function (e) {
         App.config.stream.streamerName = e.target.value.trim();
         persistConfig(); scheduleCardPreviewRefresh();
@@ -6695,6 +6902,10 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       $('btnSaveProviders').addEventListener('click', async function () {
         try {
           App.config.stream.streamerName = $('inpStreamerName').value.trim();
+          App.config.twitch = Object.assign({}, App.config.twitch, {
+            channel: twitchParseLogin($('inpTwitchChannel').value) || '',
+            autoFetch: $('chkTwitchAutoFetch').checked
+          });
           const prevTg = App.config.providers.telegram;
           App.config.providers.telegram = collectTelegramSettings();
           const nextTg = App.config.providers.telegram;
