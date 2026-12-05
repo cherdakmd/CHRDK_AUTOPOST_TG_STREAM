@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "stream": {
+    "streamerName": "CHRDK",
+    "title": "Вечерний подруб! Залетайте пообщаться и почиллить",
+    "category": "Just Chatting / Игры",
+    "activePresetId": "preset_main"
+  },
+  "obs": {
+    "enabled": true,
+    "host": "127.0.0.1",
+    "port": 4455,
+    "password": ""
+  },
+  "automation": {
+    "autopostEnabled": true,
+    "startDelaySeconds": 10,
+    "cooldownMinutes": 180,
+    "pinMessage": true,
+    "silentPin": true,
+    "unpinOnEnd": true,
+    "onStreamEnd": "edit",
+    "endDelaySeconds": 120,
+    "keepButtonsOnEnd": true
+  },
+  "providers": {
+    "telegram": {
+      "enabled": true,
+      "botToken": "123456789:AAH_YOUR_BOT_TOKEN_HERE",
+      "chatId": "@chrdk_channel",
+      "testChatId": "",
+      "apiBaseUrl": "https://api.telegram.org",
+      "proxyUrl": ""
+    },
+    "vk": {
+      "enabled": false,
+      "accessToken": "",
+      "groupId": ""
+    },
+    "max": {
+      "enabled": false,
+      "botToken": "",
+      "chatId": ""
+    }
+  },
+  "presets": [
+    {
+      "id": "preset_main",
+      "name": "🔥 Основной эфир",
+      "defaultTitle": "Вечерний подруб! Залетайте пообщаться и почиллить",
+      "defaultCategory": "Just Chatting / Игры",
+      "mediaMode": "auto_card",
+      "buttons": [
+        { "id": "btn_twitch", "enabled": true, "label": "🟣 Twitch", "url": "https://www.twitch.tv/dedworkshop", "width": "half" },
+        { "id": "btn_youtube", "enabled": true, "label": "🔴 YouTube", "url": "https://www.youtube.com/@CHRDK_STREAM", "width": "half" },
+        { "id": "btn_vkvideo", "enabled": true, "label": "🔵 VK Видео Live", "url": "https://live.vkvideo.ru/dedworkshop", "width": "half" },
+        { "id": "btn_donate", "enabled": true, "label": "💸 Поддержать", "url": "https://www.donationalerts.com/r/dedworkshop", "width": "half" }
+      ]
+    }
+  ]
+}
