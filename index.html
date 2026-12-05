@@ -1768,9 +1768,15 @@ export default { fetch: handleRequest };
       const endpoint = base + '/bot' + token + '/' + method;
       const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
       const t = setTimeout(function () { if (ctrl) ctrl.abort(); }, timeoutMs);
+      // Методы без параметров (getMe и т.п.) шлём простым GET: сервер Bot API отклоняет ПУСТУЮ
+      // multipart-форму ответом «400 Bad Request: unexpected end of request content» (не JSON).
+      const hasParams = Object.keys(params || {}).some(function (k) { return params[k] !== undefined && params[k] !== null; });
+      const init = hasParams
+        ? { method: 'POST', body: buildFormData(params), signal: ctrl ? ctrl.signal : undefined, cache: 'no-store' }
+        : { method: 'GET', signal: ctrl ? ctrl.signal : undefined, cache: 'no-store' };
       let res;
       try {
-        res = await fetch(endpoint, { method: 'POST', body: buildFormData(params || {}), signal: ctrl ? ctrl.signal : undefined, cache: 'no-store' });
+        res = await fetch(endpoint, init);
       } catch (err) {
         clearTimeout(t);
         if (err && err.name === 'AbortError') throw tgNetError('timeout', 'нет ответа за ' + Math.round(timeoutMs / 1000) + ' с (соединение зависло — похоже на блокировку/замедление)', base);
@@ -1788,7 +1794,8 @@ export default { fetch: handleRequest };
       let data = null;
       try { data = JSON.parse(text); } catch (e) { data = null; }
       if (!data || typeof data.ok !== 'boolean') {
-        throw tgNetError('bad_mirror', 'по адресу отвечает не Telegram Bot API (HTTP ' + res.status + '). Проверьте адрес зеркала', base);
+        const snippet = String(text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+        throw tgNetError('bad_mirror', 'ответ не в формате Telegram Bot API (HTTP ' + res.status + (snippet ? ': «' + snippet + '»' : '') + '). Проверьте адрес зеркала', base);
       }
       if (!data.ok) {
         const e = new Error('Telegram API (' + method + '): ' + (data.description || ('HTTP ' + res.status)));
