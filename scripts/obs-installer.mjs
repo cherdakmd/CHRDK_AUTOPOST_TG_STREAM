@@ -16,8 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import readline from 'node:readline';
-import { execSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -29,12 +28,14 @@ function parseArgs(argv) {
     mode: 'install', // 'install' | 'uninstall'
     obsConfigDir: '',
     nonInteractive: false,
+    launchServer: false,
   };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--uninstall') opts.mode = 'uninstall';
     else if (a === '--install') opts.mode = 'install';
     else if (a === '--non-interactive') opts.nonInteractive = true;
+    else if (a === '--launch') opts.launchServer = true;
     else if (a === '--obs-config-dir' && argv[i + 1]) {
       opts.obsConfigDir = path.resolve(argv[i + 1]);
       i += 1;
@@ -47,32 +48,38 @@ function parseArgs(argv) {
   return opts;
 }
 
-function isObsRunningWindows() {
-  if (process.platform !== 'win32') return false;
-  try {
-    const out = execSync('tasklist /FI "IMAGENAME eq obs64.exe" /NH', {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
-    if (/obs64\.exe/i.test(out)) return true;
-    const out32 = execSync('tasklist /FI "IMAGENAME eq obs32.exe" /NH', {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
-    return /obs32\.exe/i.test(out32);
-  } catch {
-    return false;
-  }
-}
+async function ensureBackgroundServerStarted() {
+  const healthUrl = 'http://127.0.0.1:3737/api/health';
+  const checkUp = async () => {
+    try {
+      const c = new AbortController();
+      const t = setTimeout(() => c.abort(), 700);
+      const r = await fetch(healthUrl, { signal: c.signal });
+      clearTimeout(t);
+      return r.ok;
+    } catch {
+      return false;
+    }
+  };
 
-function askEnter(promptText) {
-  return new Promise((resolve) => {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-    rl.question(promptText, () => {
-      rl.close();
-      resolve();
-    });
+  if (await checkUp()) return true;
+
+  const entryPath = path.join(PROJECT_ROOT, 'dist', 'index.js');
+  if (!fs.existsSync(entryPath)) return false;
+
+  const child = spawn(process.execPath, [entryPath], {
+    cwd: PROJECT_ROOT,
+    detached: true,
+    windowsHide: true,
+    stdio: 'ignore',
   });
+  child.unref();
+
+  for (let i = 0; i < 16; i += 1) {
+    await new Promise((r) => setTimeout(r, 250));
+    if (await checkUp()) return true;
+  }
+  return false;
 }
 
 function backupOnce(filePath) {
@@ -399,49 +406,48 @@ async function main() {
   console.log('================================================================');
   console.log('');
 
-  while (!opts.nonInteractive && isObsRunningWindows()) {
-    console.log('⚠️  ВНИМАНИЕ: Сейчас открыт OBS Studio!');
-    console.log('   Пожалуйста, закройте окно OBS Studio (чтобы настройки сохранились),');
-    await askEnter('   затем нажмите [Enter] для продолжения...');
-    console.log('');
-  }
-
   if (!fs.existsSync(opts.obsConfigDir)) {
     console.log(`ℹ️  Папка настроек OBS не найдена по пути: ${opts.obsConfigDir}`);
     console.log('   Запустите OBS Studio хотя бы 1 раз или добавьте панель вручную по инструкции.');
-    process.exit(0);
-  }
-
-  if (opts.mode === 'uninstall') {
+  } else if (opts.mode === 'uninstall') {
     const docks = configureBrowserDocks(opts.obsConfigDir, 'uninstall');
     const scenes = configureSceneCollectionScripts(opts.obsConfigDir, 'uninstall');
     console.log(`✅ Док-панель удалена из конфигов OBS (${docks.updatedCount} файл.).`);
     console.log(`✅ Скрипт автозапуска удалён из коллекций сцен (${scenes} шт.).`);
     console.log('');
     return;
+  } else {
+    // 1. WebSocket
+    const wsInfo = configureObsWebsocketAndSyncLocalConfig(opts.obsConfigDir);
+    console.log(
+      `✅ [1/3] Сервер OBS WebSocket включён (порт ${wsInfo.port}${wsInfo.authRequired ? ', пароль синхронизирован автоматически!' : ', без пароля'}).`,
+    );
+
+    // 2. Custom Browser Dock
+    const dockInfo = configureBrowserDocks(opts.obsConfigDir, 'install');
+    console.log('✅ [2/3] Док-панель «CHRDK Autopost» прописана в интерфейс OBS Studio.');
+    console.log(`         URL: ${dockInfo.dockUrl}`);
+
+    // 3. Lua Autostart Script
+    const scenesCount = configureSceneCollectionScripts(opts.obsConfigDir, 'install');
+    if (scenesCount > 0) {
+      console.log(
+        `✅ [3/3] Тихий автозапуск сервера добавлен в коллекции сцен OBS (${scenesCount} шт.).`,
+      );
+    } else {
+      console.log(
+        'ℹ️  [3/3] Коллекции сцен ещё не созданы в OBS — вы сможете добавить obs-autostart-chrdk.lua в Сервис → Скрипты.',
+      );
+    }
   }
 
-  // 1. WebSocket
-  const wsInfo = configureObsWebsocketAndSyncLocalConfig(opts.obsConfigDir);
-  console.log(
-    `✅ [1/3] Сервер OBS WebSocket включён (порт ${wsInfo.port}${wsInfo.authRequired ? ', пароль синхронизирован автоматически!' : ', без пароля'}).`,
-  );
-
-  // 2. Custom Browser Dock
-  const dockInfo = configureBrowserDocks(opts.obsConfigDir, 'install');
-  console.log('✅ [2/3] Док-панель «CHRDK Autopost» прописана в интерфейс OBS Studio.');
-  console.log(`         URL: ${dockInfo.dockUrl}`);
-
-  // 3. Lua Autostart Script
-  const scenesCount = configureSceneCollectionScripts(opts.obsConfigDir, 'install');
-  if (scenesCount > 0) {
-    console.log(
-      `✅ [3/3] Тихий автозапуск сервера добавлен в коллекции сцен OBS (${scenesCount} шт.).`,
-    );
-  } else {
-    console.log(
-      'ℹ️  [3/3] Коллекции сцен ещё не созданы в OBS — вы сможете добавить obs-autostart-chrdk.lua в Сервис → Скрипты.',
-    );
+  if (opts.launchServer) {
+    console.log('');
+    console.log('🚀 Запускаю фоновый сервер CHRDK Autopost...');
+    const started = await ensureBackgroundServerStarted();
+    if (started) {
+      console.log('✅ Сервер готов: http://localhost:3737/?welcome=1');
+    }
   }
 
   console.log('');

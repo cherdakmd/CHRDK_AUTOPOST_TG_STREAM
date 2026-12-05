@@ -1,10 +1,7 @@
 -- =============================================================================
 -- CHRDK Autopost — Скрипт автозапуска сервера вместе с OBS Studio
--- Как подключить (1 раз):
---   1. В OBS откройте: Сервис -> Скрипты (Tools -> Scripts)
---   2. Нажмите [+] и выберите этот файл: obs-autostart-chrdk.lua
---   3. Скопируйте готовый URL из поля ниже в:
---      Док-панели -> Пользовательские док-панели браузера...
+-- Запускает официально подписанный runtime\node.exe напрямую без .vbs скриптов
+-- и без окон консоли.
 -- =============================================================================
 
 obs = obslua
@@ -17,8 +14,16 @@ local function is_windows()
 end
 
 local function get_project_dir()
-  local raw = script_path()
-  return raw
+  return script_path()
+end
+
+local function file_exists(file_path)
+  local f = io.open(file_path, "rb")
+  if f then
+    f:close()
+    return true
+  end
+  return false
 end
 
 local function get_loader_file_url()
@@ -27,7 +32,6 @@ local function get_loader_file_url()
     dir = dir .. "/"
   end
   local full = dir .. "obs-dock-loader.html"
-  -- Encode spaces for valid file:/// URL in OBS Browser Dock
   local encoded = full:gsub(" ", "%%20")
   if encoded:match("^%a:/") then
     return "file:///" .. encoded
@@ -36,11 +40,16 @@ local function get_loader_file_url()
   end
 end
 
--- Тихий неблокирующий запуск VBS на Windows через Win32 ShellExecuteW (поддерживает кириллицу и пробелы в путях)
-local function run_vbs_silent_windows(vbs_filename)
+-- Прямой неблокирующий запуск runtime\node.exe без промежуточных .vbs или cmd.exe
+local function run_node_windows(script_rel_path, extra_arg)
   local dir_slash = get_project_dir()
   local dir_win = dir_slash:gsub("/", "\\"):gsub("\\+$", "")
-  local vbs_path = dir_win .. "\\" .. vbs_filename
+  local portable_node = dir_win .. "\\runtime\\node.exe"
+  local node_bin = file_exists(portable_node) and portable_node or "node.exe"
+  local target_js = '"' .. dir_win .. "\\" .. script_rel_path .. '"'
+  if extra_arg then
+    target_js = target_js .. " " .. extra_arg
+  end
 
   local ok_ffi = pcall(function()
     local ffi = require("ffi")
@@ -63,47 +72,45 @@ local function run_vbs_silent_windows(vbs_filename)
       return buf
     end
 
-    local quoted_vbs = '"' .. vbs_path .. '"'
-    -- 0 = SW_HIDE (полностью скрытый запуск без мигания консоли и без фриза OBS)
+    -- 0 = SW_HIDE (запуск подписанного node.exe без окна консоли)
     shell32.ShellExecuteW(
       nil,
       to_wide("open"),
-      to_wide("wscript.exe"),
-      to_wide(quoted_vbs),
+      to_wide(node_bin),
+      to_wide(target_js),
       to_wide(dir_win),
       0
     )
   end)
 
   if not ok_ffi then
-    os.execute('start "" wscript.exe "' .. vbs_path .. '"')
+    os.execute('"' .. node_bin .. '" ' .. target_js)
   end
 end
 
 local function start_chrdk_server()
   if is_windows() then
-    run_vbs_silent_windows("start-windows-hidden.vbs")
-    obs.script_log(obs.LOG_INFO, "[CHRDK Autopost] Отправлена команда тихого запуска сервера (порт 3737).")
+    run_node_windows("dist\\index.js", nil)
+    obs.script_log(obs.LOG_INFO, "[CHRDK Autopost] Запущен фоновый сервер (порт 3737).")
   else
     local sh_path = get_project_dir() .. "start.sh"
     os.execute('nohup "' .. sh_path .. '" >/dev/null 2>&1 &')
-    obs.script_log(obs.LOG_INFO, "[CHRDK Autopost] Запущен start.sh в фоне.")
   end
 end
 
 local function stop_chrdk_server()
   if is_windows() then
-    run_vbs_silent_windows("stop-windows-hidden.vbs")
+    run_node_windows("scripts\\daemon-ctl.mjs", "stop")
     obs.script_log(obs.LOG_INFO, "[CHRDK Autopost] Отправлена команда остановки сервера.")
   else
-    os.execute("pkill -f 'tsx src/index.ts' >/dev/null 2>&1 &")
+    os.execute('node "' .. get_project_dir() .. 'scripts/daemon-ctl.mjs" stop >/dev/null 2>&1 &')
   end
 end
 
 function script_description()
   return [[
 <h3>🔴 CHRDK Autopost — Автозапуск вместе с OBS</h3>
-<p>Этот скрипт автоматически поднимает локальный сервер док-панели в скрытом режиме каждый раз, когда вы открываете <b>OBS Studio</b> (никакие чёрные окна консоли не мешают).</p>
+<p>Автоматически поднимает локальный сервер док-панели в фоновом режиме при каждом запуске <b>OBS Studio</b>.</p>
 <p>Скопируйте ссылку из поля <b>«URL для Док-панели»</b> ниже и вставьте её в меню:<br/>
 <b>Док-панели → Пользовательские док-панели браузера...</b></p>
 ]]
@@ -137,7 +144,7 @@ function script_properties()
   obs.obs_properties_add_bool(
     props,
     "auto_stop",
-    "Выключать сервер сразу при закрытии OBS"
+    "Выключать сервер при закрытии OBS"
   )
 
   local url_prop = obs.obs_properties_add_text(
@@ -148,7 +155,7 @@ function script_properties()
   )
   obs.obs_property_set_long_description(
     url_prop,
-    "Умная страница-загрузчик: подождёт ~1 сек пока сервер проснётся при старте OBS и сразу откроет панель."
+    "Умная страница-загрузчик: подождёт ~0.5 сек пока сервер проснётся при старте OBS и сразу откроет панель."
   )
 
   obs.obs_properties_add_button(
@@ -171,7 +178,6 @@ end
 function script_update(settings)
   auto_start_enabled = obs.obs_data_get_bool(settings, "auto_start")
   auto_stop_enabled = obs.obs_data_get_bool(settings, "auto_stop")
-  -- Всегда обновляем актуальный путь к obs-dock-loader.html
   obs.obs_data_set_string(settings, "dock_url_hint", get_loader_file_url())
 end
 

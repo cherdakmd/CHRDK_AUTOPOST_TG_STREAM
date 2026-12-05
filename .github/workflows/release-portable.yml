@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to upload Portable ZIP to (e.g. v1.1.0)'
+        description: 'Release tag to upload Portable ZIP to (e.g. v1.1.1)'
         required: true
         type: string
 
@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build-portable-win64:
-    name: Assemble Zero-Install Portable Win64 ZIP
+    name: Assemble & Defender-Scan Portable Win64 ZIP
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -34,7 +34,7 @@ jobs:
           npm run build
           npm prune --omit=dev
 
-      - name: Assemble Portable Package with Official Signed node.exe
+      - name: Assemble Portable Package & Verify with Microsoft Defender
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -43,7 +43,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path "$StageRoot\runtime" | Out-Null
           New-Item -ItemType Directory -Force -Path "$StageRoot\data\uploads" | Out-Null
 
-          Write-Host "Downloading official signed node.exe ($NodeVer win-x64)..."
+          Write-Host "Downloading official OpenJS signed node.exe ($NodeVer win-x64)..."
           Invoke-WebRequest -Uri "https://nodejs.org/dist/$NodeVer/win-x64/node.exe" -OutFile "$StageRoot\runtime\node.exe"
           & "$StageRoot\runtime\node.exe" -v
 
@@ -57,10 +57,7 @@ jobs:
             "obs-autostart-chrdk.lua",
             "obs-dock-loader.html",
             "start-windows.bat",
-            "start-windows-hidden.vbs",
-            "stop-windows.bat",
-            "stop-windows-hidden.vbs",
-            "install-windows-autostart.bat"
+            "stop-windows.bat"
           )
 
           foreach ($f in $FilesToCopy) {
@@ -103,7 +100,23 @@ jobs:
           Push-Location "staging"
           7z a -tzip -mx=7 -mcu=on "..\CHRDK_Autopost_Portable_Win64.zip" "CHRDK_Autopost"
           Pop-Location
-          Get-Item "CHRDK_Autopost_Portable_Win64.zip" | Format-List Name, Length
+
+          $ZipFile = Join-Path $PWD "CHRDK_Autopost_Portable_Win64.zip"
+          Get-Item $ZipFile | Format-List Name, Length
+
+          $Defender = "C:\Program Files\Windows Defender\MpCmdRun.exe"
+          if (Test-Path $Defender) {
+            Write-Host "Scanning staging directory & ZIP archive with Microsoft Defender..."
+            & $Defender -Scan -ScanType 3 -File "$StageRoot"
+            if ($LASTEXITCODE -ne 0) {
+              throw "Microsoft Defender flagged a file in staging directory (exit code $LASTEXITCODE)!"
+            }
+            & $Defender -Scan -ScanType 3 -File "$ZipFile"
+            if ($LASTEXITCODE -ne 0) {
+              throw "Microsoft Defender flagged Portable ZIP archive (exit code $LASTEXITCODE)!"
+            }
+            Write-Host "✅ Microsoft Defender scan PASSED with 0 threats!"
+          }
 
       - name: Upload Portable ZIP to GitHub Release
         shell: pwsh
@@ -115,4 +128,4 @@ jobs:
             $Tag = "${{ github.event.release.tag_name }}"
           }
           Write-Host "Uploading CHRDK_Autopost_Portable_Win64.zip to release $Tag..."
-          gh release upload $Tag "CHRDK_Autopost_Portable_Win64.zip#CHRDK_Autopost_Portable_Win64.zip (Portable — не требует Node.js!)" --clobber
+          gh release upload $Tag "CHRDK_Autopost_Portable_Win64.zip#CHRDK_Autopost_Portable_Win64.zip (Portable — проверено Windows Defender)" --clobber

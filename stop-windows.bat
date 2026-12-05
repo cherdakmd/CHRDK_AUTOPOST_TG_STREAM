@@ -1,11 +1,10 @@
 @echo off
 chcp 65001 >nul
-set SILENT_MODE=0
-if "%~1"=="--silent" set SILENT_MODE=1
+title CHRDK Autopost — Остановка сервера
+cd /d "%~dp0"
 
-if %SILENT_MODE% equ 0 echo Останавливаю сервер CHRDK Autopost (порт 3737)...
-for /f "tokens=5" %%a in ('netstat -aon ^| findstr ":3737 " ^| findstr "LISTENING"') do (
-  taskkill /F /T /PID %%a >nul 2>nul
-  if %SILENT_MODE% equ 0 echo Процесс PID %%a остановлен.
-)
-if %SILENT_MODE% equ 0 timeout /t 2 >nul
+set "NODE_BIN=%~dp0runtime\node.exe"
+if not exist "%NODE_BIN%" set "NODE_BIN=node"
+
+"%NODE_BIN%" "%~dp0scripts\daemon-ctl.mjs" stop
+pause
