@@ -34,6 +34,7 @@ jobs:
           touch _site/.nojekyll
           # Offline archive: only the HTML dock + text instructions.
           (cd standalone && zip -q -r ../_site/CHRDK_OBS_Dock_offline.zip CHRDK_OBS_Dock.html *.txt)
+          zip -q -j _site/CHRDK_OBS_Dock_offline.zip telegram-mirror/cloudflare-worker.txt
           ls -la _site
 
       - name: Upload Pages artifact

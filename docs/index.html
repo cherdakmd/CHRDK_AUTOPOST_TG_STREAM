@@ -356,6 +356,31 @@
             </div>
           </div>
 
+          <div id="tgHelpCard" class="obs-group obs-help-card err">
+            <div class="obs-group-header">
+              <span class="obs-group-title">🌐 Telegram Bot API недоступен из OBS</span>
+              <button type="button" id="btnTgHelpRetry" class="chip">🔄 Проверить</button>
+            </div>
+            <div class="hint-text" style="color: var(--obs-text);">
+              Провайдер блокирует <b>api.telegram.org</b>, поэтому пост не уйдёт. <b>tg-ws-proxy</b> и прокси в Telegram Desktop
+              помогают только приложению Telegram — браузер OBS через них не ходит. Нужно своё бесплатное зеркало API (2 минуты, без программ):
+            </div>
+            <ol class="obs-help-steps">
+              <li><b>«📋 Код зеркала»</b> → <b>dash.cloudflare.com</b> → Workers &amp; Pages → Create Worker → Deploy.</li>
+              <li><b>Edit code</b> → удалите всё → вставьте код → <b>Deploy</b>.</li>
+              <li>Вставьте адрес <code>https://….workers.dev</code> сюда:</li>
+            </ol>
+            <div class="input-with-btn">
+              <input type="text" id="inpTgHelpMirror" class="obs-input" placeholder="https://chrdk-tg.ваш-ник.workers.dev" spellcheck="false" />
+              <button type="button" id="btnTgHelpSave" class="btn btn-primary">Проверить</button>
+            </div>
+            <div class="btn-row">
+              <button type="button" id="btnTgHelpCopyCode" class="btn btn-sm btn-grow">📋 Код зеркала</button>
+              <button type="button" id="btnTgHelpDetails" class="btn btn-sm btn-grow">⚙️ Подробнее</button>
+            </div>
+            <div id="tgHelpResult" class="hint-text" style="white-space: pre-line;"></div>
+          </div>
+
           <div id="legacyWarnCard" class="obs-group obs-help-card err">
             <div class="obs-group-header">
               <span class="obs-group-title">⚠️ Найдена старая версия CHRDK (node.exe)</span>
@@ -390,9 +415,10 @@
               <input type="text" id="inpQuickTgChat" class="obs-input" placeholder="@chrdk_stream" />
             </div>
             <details class="obs-details" style="padding: 5px 8px;">
-              <summary>🌐 Зеркало API (при блокировках ТГ)</summary>
+              <summary>🌐 Зеркало API (если api.telegram.org заблокирован)</summary>
               <div class="field" style="margin-top: 6px;">
-                <input type="text" id="inpQuickTgApiBase" class="obs-input" placeholder="https://api.telegram.org" />
+                <input type="text" id="inpQuickTgApiBase" class="obs-input" placeholder="https://имя.ваш-ник.workers.dev" />
+                <span class="hint-text">Пусто = напрямую. Как сделать зеркало за 2 минуты — ⚙️ Настройки → Зеркало API.</span>
               </div>
             </details>
             <button type="button" id="btnQuickConnectTg" class="btn btn-primary" style="width: 100%;">
@@ -704,13 +730,30 @@
               <input type="text" id="inpTgTestChatId" class="obs-input" placeholder="Пусто = отправлять тест в основной канал" />
             </div>
 
-            <details class="obs-details" style="padding: 6px 8px;">
-              <summary>🌐 Зеркало API (при блокировках ТГ)</summary>
-              <div style="display: flex; flex-direction: column; gap: 6px; margin-top: 6px;">
+            <details id="tgMirrorDetails" class="obs-details" style="padding: 6px 8px;">
+              <summary>🌐 Зеркало API — если Telegram заблокирован <span id="tgMirrorBadge" class="chip" style="pointer-events: none;">напрямую</span></summary>
+              <div style="display: flex; flex-direction: column; gap: 7px; margin-top: 6px;">
+                <div class="hint-text" style="color: var(--obs-text);">
+                  Док отправляет посты через <b>Telegram Bot API</b> (api.telegram.org). Его блокируют многие провайдеры, а
+                  <b>tg-ws-proxy, MTProto-прокси и прокси в настройках Telegram Desktop</b> ускоряют только само приложение Telegram —
+                  на браузер OBS и Bot API они не действуют. Решение — <b>своё бесплатное зеркало</b> на Cloudflare: никаких программ на ПК.
+                </div>
+                <ol class="obs-help-steps">
+                  <li>Нажмите <b>«📋 Скопировать код зеркала»</b> ниже.</li>
+                  <li>Откройте <b>dash.cloudflare.com</b> (бесплатная регистрация по e-mail) → <b>Workers &amp; Pages</b> → <b>Create</b> → <b>Create Worker</b> («Hello World») → <b>Deploy</b>.</li>
+                  <li>Нажмите <b>Edit code</b>, удалите всё в редакторе, вставьте код (Ctrl+V) → <b>Deploy</b>.</li>
+                  <li>Скопируйте адрес вида <code>https://имя.ваш-ник.workers.dev</code>, вставьте в поле ниже → <b>«Проверить связь»</b> → <b>«Сохранить ТГ»</b>.</li>
+                </ol>
+                <div class="btn-row">
+                  <button type="button" id="btnCopyMirrorCode" class="btn btn-sm btn-grow">📋 Скопировать код зеркала</button>
+                  <button type="button" id="btnShowMirrorCode" class="btn btn-sm btn-grow">👁 Показать код</button>
+                </div>
+                <textarea id="tgMirrorCodeView" class="obs-input" rows="8" readonly style="display: none; font-family: Consolas, monospace; font-size: 10.5px; white-space: pre;"></textarea>
                 <div class="field">
-                  <label for="inpTgApiBase">URL зеркала Telegram Bot API</label>
-                  <input type="text" id="inpTgApiBase" class="obs-input" placeholder="https://api.telegram.org" />
-                  <span class="hint-text">Если Telegram заблокирован — укажите свой шлюз/зеркало (CORS-enabled). SOCKS/HTTP-прокси в браузере недоступны, поэтому используйте зеркало API.</span>
+                  <label for="inpTgApiBase">Адрес зеркала (можно несколько — каждый с новой строки)</label>
+                  <textarea id="inpTgApiBase" class="obs-input" rows="2" placeholder="https://chrdk-tg.ваш-ник.workers.dev" spellcheck="false"></textarea>
+                  <span class="hint-text">Док сам выберет рабочий маршрут: сначала ваши зеркала, затем api.telegram.org напрямую — и переключится, если один из них отвалится.
+                    Используйте только <b>своё</b> зеркало: через него проходит токен бота.</span>
                 </div>
               </div>
             </details>
@@ -719,7 +762,7 @@
               <button type="button" id="btnTestTelegram" class="btn btn-grow">🔌 Проверить связь</button>
               <button type="button" id="btnSaveProviders" class="btn btn-primary btn-grow">💾 Сохранить ТГ</button>
             </div>
-            <div id="tgTestResult" class="hint-text"></div>
+            <div id="tgTestResult" class="hint-text" style="white-space: pre-line;"></div>
           </div>
 
           <div class="obs-group">
@@ -925,6 +968,77 @@
 
   <div id="toastStack" class="toast-stack"></div>
 
+  <script type="text/plain" id="tgMirrorSource">
+// CHRDK Telegram Bot API mirror — Cloudflare Worker (бесплатный тариф).
+//
+// Пересылает  https://<ваш-воркер>/bot<ТОКЕН>/<метод>  →  https://api.telegram.org/bot<ТОКЕН>/<метод>
+// и добавляет CORS-заголовки, чтобы браузерный док OBS мог к нему обращаться.
+// Ничего не хранит и не логирует. Разверните СВОЙ экземпляр: токен бота виден любому прокси,
+// поэтому никогда не используйте чужие «бесплатные» зеркала.
+//
+// Установка (2 минуты, без программ): dash.cloudflare.com → Workers & Pages → Create →
+// Worker («Hello World») → Deploy → Edit code → удалить всё → вставить этот файл → Deploy.
+// Адрес вида https://имя.ваш-ник.workers.dev вставьте в док: ⚙️ Настройки → Зеркало API.
+//
+// Deno Deploy: тот же файл, добавьте в конец строку  Deno.serve(handleRequest);
+
+const UPSTREAM = 'https://api.telegram.org';
+const MIRROR_VERSION = 1;
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Max-Age': '86400'
+};
+// Only Bot API method calls and file downloads are proxied — nothing else.
+const ALLOWED_PATH = /^\/(?:file\/)?bot\d{5,}:[A-Za-z0-9_-]{20,}\/[A-Za-z0-9_./-]{1,512}$/;
+
+function jsonResponse(obj, status) {
+  const headers = Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, CORS_HEADERS);
+  return new Response(JSON.stringify(obj), { status: status || 200, headers: headers });
+}
+
+async function handleRequest(request) {
+  const url = new URL(request.url);
+
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: CORS_HEADERS });
+  }
+  if (url.pathname === '/' || url.pathname === '/healthz') {
+    return jsonResponse({ ok: true, service: 'chrdk-telegram-mirror', version: MIRROR_VERSION });
+  }
+  if (!ALLOWED_PATH.test(url.pathname)) {
+    return jsonResponse({ ok: false, error_code: 404, description: 'Mirror only proxies /bot<token>/<method>' }, 404);
+  }
+  if (request.method !== 'GET' && request.method !== 'POST') {
+    return jsonResponse({ ok: false, error_code: 405, description: 'Method not allowed' }, 405);
+  }
+
+  const headers = new Headers();
+  const contentType = request.headers.get('Content-Type');
+  if (contentType) headers.set('Content-Type', contentType);
+
+  let upstream;
+  try {
+    upstream = await fetch(UPSTREAM + url.pathname + url.search, {
+      method: request.method,
+      headers: headers,
+      body: request.method === 'POST' ? await request.arrayBuffer() : undefined,
+      redirect: 'follow'
+    });
+  } catch (err) {
+    return jsonResponse({ ok: false, error_code: 502, description: 'Mirror could not reach api.telegram.org: ' + String(err) }, 502);
+  }
+
+  const outHeaders = new Headers(upstream.headers);
+  Object.keys(CORS_HEADERS).forEach(function (k) { outHeaders.set(k, CORS_HEADERS[k]); });
+  outHeaders.delete('Set-Cookie');
+  outHeaders.set('X-CHRDK-Mirror', String(MIRROR_VERSION));
+  return new Response(upstream.body, { status: upstream.status, headers: outHeaders });
+}
+
+export default { fetch: handleRequest };
+</script>
   <script>
   /* ============================================================================
      CHRDK AUTOPOST — автономный OBS Studio Browser Dock (100% client-side)
@@ -1528,14 +1642,15 @@
       const target = (preferredScene && preferredScene.trim()) || this.currentScene;
       if (!target) return null;
       try {
-        const res = await this.call('GetSourceScreenshot', { sourceName: target, imageFormat: 'png', imageWidth: 1280, imageHeight: 720 });
+        const res = await this.call('GetSourceScreenshot', { sourceName: target, imageFormat: 'jpg', imageWidth: 1280, imageHeight: 720, imageCompressionQuality: 92 });
         const dataUrl = String(res.imageData || '');
         const base64 = dataUrl.indexOf(',') >= 0 ? dataUrl.split(',')[1] : dataUrl;
         if (!base64) return null;
         const bin = atob(base64);
         const arr = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-        return new Blob([arr], { type: 'image/png' });
+        const mime = (dataUrl.match(/^data:([^;,]+)/) || [])[1] || 'image/jpeg';
+        return new Blob([arr], { type: mime });
       } catch (e) { return null; }
     };
     ObsClient.prototype.disconnect = function () {
@@ -1598,37 +1713,232 @@
       }
       return fd;
     }
+    // ---- Маршруты до Telegram Bot API: прямой api.telegram.org + свои зеркала (Cloudflare Worker и т.п.) ----
+    const TG_DIRECT_BASE = 'https://api.telegram.org';
+    const TG_ROUTE_TTL_MS = 30 * 60 * 1000;   // проверенный маршрут считаем рабочим 30 минут
+    const TG_PROBE_TIMEOUT_MS = 9000;
+    // Методы, которые безопасно повторить через другой маршрут даже после таймаута (не создают дублей).
+    const TG_IDEMPOTENT = { getMe: 1, getChat: 1, pinChatMessage: 1, unpinChatMessage: 1, editMessageCaption: 1, editMessageText: 1, deleteMessage: 1 };
+    const TgNet = {
+      activeBase: '',      // маршрут, через который последний запрос прошёл успешно
+      activeOkAt: 0,
+      lastProbe: null,     // { at, results: [{ base, ok, ms, kind, message }] }
+      unreachable: false,  // все маршруты недоступны (показываем подсказку на вкладке «Эфир»)
+      lastError: null
+    };
+
+    function tgNormalizeBase(raw) {
+      let u = String(raw == null ? '' : raw).trim();
+      if (!u) return '';
+      if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+      u = u.replace(/\/+$/, '').replace(/\/bot$/i, '');
+      try { const p = new URL(u); if (!p.hostname) return ''; } catch (e) { return ''; }
+      return u;
+    }
+    function tgIsDirect(base) { return tgNormalizeBase(base) === TG_DIRECT_BASE; }
+    function tgRouteLabel(base) {
+      if (tgIsDirect(base)) return 'api.telegram.org (напрямую)';
+      try { return new URL(base).host + ' (зеркало)'; } catch (e) { return base; }
+    }
+    // Поле «Зеркала» может содержать несколько адресов (по одному в строке / через запятую).
+    function tgParseMirrors(raw) {
+      const out = [];
+      String(raw == null ? '' : raw).split(/[\s,;]+/).forEach(function (x) {
+        const b = tgNormalizeBase(x);
+        if (b && out.indexOf(b) < 0) out.push(b);
+      });
+      return out;
+    }
+    function tgRouteList(tg) {
+      const routes = tgParseMirrors(tg.apiBaseUrl).filter(function (b) { return !tgIsDirect(b); });
+      if (!tg.skipDirect) routes.push(TG_DIRECT_BASE);
+      if (!routes.length) routes.push(TG_DIRECT_BASE);
+      return routes;
+    }
+    function tgHasMirror(tg) { return tgRouteList(tg).some(function (b) { return !tgIsDirect(b); }); }
+
+    function tgNetError(kind, message, base) {
+      const e = new Error(message);
+      e.tgNetwork = true; e.kind = kind; e.base = base;
+      return e;
+    }
+    // Один HTTP-запрос по конкретному маршруту. Сетевые сбои помечаются err.tgNetwork,
+    // ошибки самого Telegram (ok:false) — нет: их нельзя «лечить» сменой маршрута.
+    async function tgFetchOnce(base, token, method, params, timeoutMs) {
+      const endpoint = base + '/bot' + token + '/' + method;
+      const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+      const t = setTimeout(function () { if (ctrl) ctrl.abort(); }, timeoutMs);
+      let res;
+      try {
+        res = await fetch(endpoint, { method: 'POST', body: buildFormData(params || {}), signal: ctrl ? ctrl.signal : undefined, cache: 'no-store' });
+      } catch (err) {
+        clearTimeout(t);
+        if (err && err.name === 'AbortError') throw tgNetError('timeout', 'нет ответа за ' + Math.round(timeoutMs / 1000) + ' с (соединение зависло — похоже на блокировку/замедление)', base);
+        throw tgNetError('network', tgIsDirect(base)
+          ? 'соединение сброшено (обычно это блокировка api.telegram.org провайдером)'
+          : 'соединение не установлено (адрес неверный, зеркало без CORS или хостинг зеркала недоступен)', base);
+      }
+      let text = '';
+      try { text = await res.text(); }
+      catch (err) {
+        clearTimeout(t);
+        throw tgNetError(err && err.name === 'AbortError' ? 'timeout' : 'network', 'ответ оборвался на середине (похоже на замедление трафика провайдером)', base);
+      }
+      clearTimeout(t);
+      let data = null;
+      try { data = JSON.parse(text); } catch (e) { data = null; }
+      if (!data || typeof data.ok !== 'boolean') {
+        throw tgNetError('bad_mirror', 'по адресу отвечает не Telegram Bot API (HTTP ' + res.status + '). Проверьте адрес зеркала', base);
+      }
+      if (!data.ok) {
+        const e = new Error('Telegram API (' + method + '): ' + (data.description || ('HTTP ' + res.status)));
+        e.tgApi = true; e.errorCode = data.error_code; e.base = base;
+        throw e;
+      }
+      return data.result;
+    }
+
+    // Проверяет все маршруты параллельно (getMe — безопасный метод) и выбирает рабочий.
+    // waitAll=false: возвращает результат, как только ответил первый рабочий маршрут
+    // (не ждём зависший заблокированный api.telegram.org); полная картина дописывается в TgNet.lastProbe.
+    function tgProbeRoutes(config, waitAll) {
+      const tg = config.providers.telegram;
+      const token = normalizeToken(tg.botToken);
+      if (!token) return Promise.reject(new Error('Не указан Bot Token для Telegram в настройках'));
+      const routes = tgRouteList(tg);
+      return new Promise(function (resolve) {
+        const results = routes.map(function (base) { return { base: base, ok: false, pending: true }; });
+        let settled = false, left = routes.length;
+        const finishAll = function () {
+          TgNet.lastProbe = { at: Date.now(), results: results };
+          const okRoutes = results.filter(function (r) { return r.ok; });
+          if (okRoutes.length) {
+            if (!TgNet.activeBase || routes.indexOf(TgNet.activeBase) < 0 || !results.some(function (r) { return r.ok && r.base === TgNet.activeBase; })) {
+              TgNet.activeBase = okRoutes[0].base; TgNet.activeOkAt = Date.now();
+            }
+            TgNet.unreachable = false; TgNet.lastError = null;
+          } else {
+            TgNet.activeBase = ''; TgNet.unreachable = true;
+            TgNet.lastError = tgUnreachableMessage(tg, results);
+          }
+          try { renderHeaderAndBanners(); } catch (e) {}
+          if (!settled) { settled = true; resolve(results); }
+        };
+        routes.forEach(function (base, i) {
+          const t0 = Date.now();
+          tgFetchOnce(base, token, 'getMe', {}, TG_PROBE_TIMEOUT_MS).then(function (me) {
+            results[i] = { base: base, ok: true, ms: Date.now() - t0, me: me };
+          }, function (err) {
+            if (err.tgApi) results[i] = { base: base, ok: true, ms: Date.now() - t0, apiError: err.message, errorCode: err.errorCode };
+            else results[i] = { base: base, ok: false, ms: Date.now() - t0, kind: err.kind || 'network', message: err.message };
+          }).then(function () {
+            left--;
+            if (!waitAll && !settled && results[i].ok) {
+              settled = true;
+              TgNet.activeBase = base; TgNet.activeOkAt = Date.now();
+              TgNet.unreachable = false; TgNet.lastError = null;
+              try { renderHeaderAndBanners(); } catch (e) {}
+              resolve(results.slice());
+            }
+            if (left === 0) finishAll();
+          });
+        });
+      });
+    }
+    function tgUnreachableMessage(tg, results) {
+      const lines = (results || []).map(function (r) { return '• ' + tgRouteLabel(r.base) + ': ' + (r.message || 'недоступен'); });
+      const hint = tgHasMirror(tg)
+        ? 'Ни один маршрут не ответил. Проверьте адрес зеркала (откройте его в браузере — должно быть {"ok":true}).'
+        : 'Провайдер блокирует api.telegram.org. tg-ws-proxy и прокси для Telegram Desktop на браузерный док не действуют — настройте своё зеркало API (⚙️ Настройки → Зеркало API, ~2 минуты).';
+      return 'Telegram Bot API недоступен из OBS. ' + hint + (lines.length ? '\n' + lines.join('\n') : '');
+    }
+    async function tgEnsureRoute(config, forceProbe) {
+      const routes = tgRouteList(config.providers.telegram);
+      const fresh = TgNet.activeBase && routes.indexOf(TgNet.activeBase) >= 0 && (Date.now() - TgNet.activeOkAt) < TG_ROUTE_TTL_MS;
+      if (fresh && !forceProbe) return TgNet.activeBase;
+      // Единственный маршрут — не тратим время на отдельную проверку, сразу шлём запрос.
+      if (routes.length === 1 && !forceProbe) return routes[0];
+      const results = await tgProbeRoutes(config, false);
+      const ok = results.filter(function (r) { return r.ok; })[0];
+      if (!ok) throw tgNetError('unreachable', TgNet.lastError, '');
+      return ok.base;
+    }
+
     async function tgRequest(config, method, params, timeoutMs) {
       const tg = config.providers.telegram;
-      const base = (tg.apiBaseUrl || 'https://api.telegram.org').replace(/\/+$/, '');
       const token = normalizeToken(tg.botToken);
       if (!token) throw new Error('Не указан Bot Token для Telegram в настройках');
-      const endpoint = base + '/bot' + token + '/' + method;
-      const ctrl = new AbortController();
-      const t = setTimeout(function () { ctrl.abort(); }, timeoutMs || 45000);
+      const isUpload = /^send(Photo|Animation|Video)$/.test(method);
+      const timeout = timeoutMs || (isUpload ? 180000 : 45000);
+      const routes = tgRouteList(tg);
+      let base = await tgEnsureRoute(config, false);
       try {
-        const res = await fetch(endpoint, { method: 'POST', body: buildFormData(params || {}) });
-        const data = await res.json().catch(function () { return {}; });
-        if (!data.ok) throw new Error('Telegram API (' + method + '): ' + (data.description || ('HTTP ' + res.status)));
-        return data.result;
+        const result = await tgFetchOnce(base, token, method, params, timeout);
+        TgNet.activeBase = base; TgNet.activeOkAt = Date.now();
+        if (TgNet.unreachable) { TgNet.unreachable = false; TgNet.lastError = null; try { renderHeaderAndBanners(); } catch (e) {} }
+        return result;
       } catch (err) {
-        if (err.name === 'AbortError') throw new Error('Превышено время ожидания ответа от Telegram API (' + method + '). Проверьте интернет или зеркало API.');
-        throw err;
-      } finally { clearTimeout(t); }
+        if (!err.tgNetwork) throw err;
+        // Таймаут отправки поста: Telegram мог успеть принять сообщение — повтор создал бы дубль в канале.
+        if (err.kind === 'timeout' && !TG_IDEMPOTENT[method]) {
+          throw new Error('Telegram не ответил за ' + Math.round(timeout / 1000) + ' с через ' + tgRouteLabel(base) + '. Пост мог уйти — проверьте канал перед повторной отправкой.');
+        }
+        TgNet.activeBase = '';
+        if (routes.length < 2) {
+          TgNet.unreachable = true; TgNet.lastError = tgUnreachableMessage(tg, [{ base: base, message: err.message }]);
+          try { renderHeaderAndBanners(); } catch (e) {}
+          throw new Error(TgNet.lastError);
+        }
+        // Пробуем другие маршруты и повторяем запрос через первый рабочий.
+        const results = await tgProbeRoutes(config, false);
+        const alt = results.filter(function (r) { return r.ok && r.base !== base; })[0] || results.filter(function (r) { return r.ok; })[0];
+        if (!alt) throw new Error(TgNet.lastError || err.message);
+        autopilotLog('warn', 'telegram', 'Маршрут ' + tgRouteLabel(base) + ' не ответил (' + err.message + '). Переключаюсь на ' + tgRouteLabel(alt.base) + '.');
+        const result = await tgFetchOnce(alt.base, token, method, params, timeout);
+        TgNet.activeBase = alt.base; TgNet.activeOkAt = Date.now();
+        return result;
+      }
+    }
+
+    function tgFormatProbe(results) {
+      return (results || []).map(function (r) {
+        if (r.ok) return '✅ ' + tgRouteLabel(r.base) + ' — ' + r.ms + ' мс' + (r.apiError ? ' (ответил: ' + r.apiError + ')' : '');
+        return '❌ ' + tgRouteLabel(r.base) + ' — ' + r.message;
+      }).join('\n');
     }
     async function tgTestConnection(config) {
       const tg = config.providers.telegram;
       const token = normalizeToken(tg.botToken);
       if (!token) return { ok: false, details: 'Введите токен бота от @BotFather' };
-      const me = await tgRequest(config, 'getMe', {});
+      const results = await tgProbeRoutes(config, true);
+      const report = tgFormatProbe(results);
+      const okRoute = results.filter(function (r) { return r.ok; })[0];
+      if (!okRoute) return { ok: false, unreachable: true, details: TgNet.lastError + '\n\nПроверка маршрутов:\n' + report };
+      if (okRoute.apiError) {
+        const bad = okRoute.errorCode === 401 || okRoute.errorCode === 404;
+        return { ok: false, details: (bad ? 'Telegram отклонил токен — скопируйте его заново из @BotFather. ' : '') + okRoute.apiError + '\n\n' + report };
+      }
+      const me = okRoute.me || {};
+      const via = '\nМаршрут: ' + tgRouteLabel(okRoute.base) + '\n' + report;
       const chatId = normalizeChatId(tg.chatId);
-      if (!chatId) return { ok: true, details: 'Бот @' + me.username + ' активен! Осталось указать ID или @username канала.' };
+      if (!chatId) return { ok: true, details: 'Бот @' + me.username + ' активен! Осталось указать ID или @username канала.' + via };
       try {
         const chat = await tgRequest(config, 'getChat', { chat_id: chatId });
         const label = chat.title || (chat.username ? '@' + chat.username : chatId);
-        return { ok: true, details: 'Бот @' + me.username + ' подключён, канал «' + label + '» виден и готов к постам!' };
+        let rights = '';
+        try {
+          const member = await tgRequest(config, 'getChatMember', { chat_id: chatId, user_id: me.id });
+          if (member.status === 'administrator' || member.status === 'creator') {
+            const canPost = chat.type !== 'channel' || member.can_post_messages !== false;
+            const canPin = member.status === 'creator' || (chat.type === 'channel' ? member.can_edit_messages === true : member.can_pin_messages === true);
+            rights = canPost ? (' Права: публикация ✅, закреп ' + (canPin ? '✅' : '⚠️ нет права — включите «Закреплять сообщения»') + '.') : ' ⚠️ У бота нет права публиковать сообщения!';
+          } else {
+            rights = ' ⚠️ Бот не администратор канала — добавьте его в админы с правом публикации и закрепления.';
+          }
+        } catch (e) {}
+        return { ok: true, details: 'Бот @' + me.username + ' подключён, канал «' + label + '» виден.' + rights + via };
       } catch (err) {
-        return { ok: false, details: 'Бот @' + me.username + ' работает, но канал (' + chatId + ') недоступен: убедитесь, что бот добавлен в администраторы канала. (' + err.message + ')' };
+        return { ok: false, details: 'Бот @' + me.username + ' работает, но канал (' + chatId + ') недоступен: убедитесь, что бот добавлен в администраторы канала. (' + err.message + ')' + via };
       }
     }
     async function tgPublishStreamStart(config, payload) {
@@ -1958,14 +2268,24 @@
       const r = parseInt(h.substring(0, 2), 16), g = parseInt(h.substring(2, 4), 16), b = parseInt(h.substring(4, 6), 16);
       return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
     }
-    function cardToBlob(canvas) {
-      return new Promise(function (resolve) { canvas.toBlob(function (b) { resolve(b); }, 'image/png'); });
+    function cardToBlob(canvas, mime, quality) {
+      return new Promise(function (resolve) { canvas.toBlob(function (b) { resolve(b); }, mime || 'image/png', quality); });
     }
 
     async function generateCardBlob(input) {
       const canvas = document.createElement('canvas');
       await drawCard(canvas, input);
       return await cardToBlob(canvas);
+    }
+    // Для отправки в Telegram: JPEG ~150 КБ вместо PNG ~600+ КБ (Telegram всё равно пережимает фото в JPEG),
+    // так пост быстрее проходит через зеркало и медленный/ограниченный канал.
+    async function generateCardAttachment(input) {
+      const canvas = document.createElement('canvas');
+      await drawCard(canvas, input);
+      const jpg = await cardToBlob(canvas, 'image/jpeg', 0.92);
+      if (jpg && jpg.type === 'image/jpeg') return { kind: 'photo', blob: jpg, filename: 'chrdk-stream-card.jpg', mimeType: 'image/jpeg' };
+      const png = jpg || await cardToBlob(canvas);
+      return { kind: 'photo', blob: png, filename: 'chrdk-stream-card.png', mimeType: 'image/png' };
     }
 
     // ----------------------------- File storage helpers -----------------------------
@@ -1974,15 +2294,20 @@
       const rec = await idbGet('files', filename);
       return rec && rec.blob ? rec.blob : null;
     }
+    // Returns the extension WITH the leading dot, lower-cased ('.gif'), or '' when there is none.
+    function fileExt(name) {
+      const m = String(name || '').toLowerCase().match(/\.([a-z0-9]+)$/);
+      return m ? '.' + m[1] : '';
+    }
     function kindFromExt(name) {
-      const ext = (name.split('.').pop() || '').toLowerCase();
+      const ext = fileExt(name);
       if (['.png', '.jpg', '.jpeg', '.webp'].includes(ext)) return 'image';
       if (ext === '.gif') return 'gif';
       if (['.mp4', '.mov', '.webm'].includes(ext)) return 'video';
       return null;
     }
     function mimeFromExt(name) {
-      const ext = (name.split('.').pop() || '').toLowerCase();
+      const ext = fileExt(name);
       if (ext === '.png') return 'image/png';
       if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
       if (ext === '.webp') return 'image/webp';
@@ -2091,33 +2416,30 @@
       const cfg = App.config;
       if (preset.mediaMode === 'none') return null;
       if (preset.mediaMode === 'auto_card') {
-        const blob = await generateCardBlob({
+        return await generateCardAttachment({
           streamerName: cfg.stream.streamerName, title: cfg.stream.title, category: cfg.stream.category, settings: preset.autoCard
         });
-        return { kind: 'photo', blob: blob, filename: 'chrdk-stream-card.png', mimeType: 'image/png' };
       }
       if (preset.mediaMode === 'obs_screenshot') {
         try {
           const shot = await App.obsClient.captureSceneScreenshot(preset.obsSceneName);
-          if (shot) return { kind: 'photo', blob: shot, filename: 'obs-scene.png', mimeType: 'image/png' };
+          if (shot) return { kind: 'photo', blob: shot, filename: shot.type === 'image/png' ? 'obs-scene.png' : 'obs-scene.jpg', mimeType: shot.type || 'image/jpeg' };
         } catch (e) {}
-        const fb = await generateCardBlob({ streamerName: cfg.stream.streamerName, title: cfg.stream.title, category: cfg.stream.category, settings: preset.autoCard });
-        return { kind: 'photo', blob: fb, filename: 'chrdk-stream-card.png', mimeType: 'image/png' };
+        return await generateCardAttachment({ streamerName: cfg.stream.streamerName, title: cfg.stream.title, category: cfg.stream.category, settings: preset.autoCard });
       }
       if (preset.mediaMode === 'custom_media') {
         if (preset.customMediaFile) {
           const rec = App.fileRecords.find(function (f) { return f.filename === preset.customMediaFile; });
           const blob = rec ? rec.blob : await getFileBlob(preset.customMediaFile);
           if (blob) {
-            const ext = (preset.customMediaFile.split('.').pop() || '').toLowerCase();
+            const ext = fileExt(preset.customMediaFile);
             if (ext === '.gif') return { kind: 'animation', blob: blob, filename: preset.customMediaFile, mimeType: 'image/gif' };
             if (['.mp4', '.mov', '.webm'].includes(ext)) return { kind: 'video', blob: blob, filename: preset.customMediaFile, mimeType: mimeFromExt(preset.customMediaFile) };
             return { kind: 'photo', blob: blob, filename: preset.customMediaFile, mimeType: mimeFromExt(preset.customMediaFile) };
           }
         }
         autopilotLog('warn', 'autopilot', 'Файл баннера/GIF не выбран или не найден — пост отправляется с авто-карточкой.');
-        const fb = await generateCardBlob({ streamerName: cfg.stream.streamerName, title: cfg.stream.title, category: cfg.stream.category, settings: preset.autoCard });
-        return { kind: 'photo', blob: fb, filename: 'chrdk-stream-card.png', mimeType: 'image/png' };
+        return await generateCardAttachment({ streamerName: cfg.stream.streamerName, title: cfg.stream.title, category: cfg.stream.category, settings: preset.autoCard });
       }
       return null;
     }
@@ -2481,6 +2803,121 @@
       });
     }
 
+    // ----------------------------- Telegram route guidance -----------------------------
+    function getMirrorSource() {
+      const el = document.getElementById('tgMirrorSource');
+      return el ? el.textContent.replace(/^\s*\n/, '') : '';
+    }
+    async function copyTextRobust(text) {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); return true; }
+      } catch (e) { /* OBS/CEF or file:// may deny the async clipboard — fall back */ }
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text; ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed'; ta.style.left = '-9999px'; ta.style.top = '0';
+        document.body.appendChild(ta); ta.select();
+        const ok = document.execCommand && document.execCommand('copy');
+        ta.remove();
+        return Boolean(ok);
+      } catch (e) { return false; }
+    }
+    async function copyMirrorCode() {
+      const ok = await copyTextRobust(getMirrorSource());
+      if (ok) showToast('Код зеркала скопирован — вставьте его в Cloudflare → Edit code', 'ok');
+      else {
+        showMirrorCode(true);
+        showToast('Скопируйте код вручную из поля (Ctrl+A, Ctrl+C)', 'err');
+      }
+    }
+    function showMirrorCode(force) {
+      const view = $('tgMirrorCodeView');
+      if (!view) return;
+      const show = force === true || view.style.display === 'none';
+      view.style.display = show ? 'block' : 'none';
+      if (show) {
+        view.value = getMirrorSource();
+        const det = $('tgMirrorDetails'); if (det) det.open = true;
+        view.focus(); view.select();
+      }
+      const btn = $('btnShowMirrorCode'); if (btn) btn.textContent = show ? '🙈 Скрыть код' : '👁 Показать код';
+    }
+    function renderTelegramRouteUi(tgStat) {
+      const tg = App.config.providers.telegram;
+      const badge = $('tgMirrorBadge');
+      if (badge) {
+        const mirrors = tgParseMirrors(tg.apiBaseUrl).filter(function (b) { return !tgIsDirect(b); });
+        badge.textContent = mirrors.length ? ('зеркал: ' + mirrors.length) : 'напрямую';
+      }
+      const card = $('tgHelpCard');
+      if (card) {
+        const show = Boolean(tgStat && tgStat.enabled && tgStat.configured && TgNet.unreachable);
+        card.classList.toggle('visible', show);
+      }
+    }
+    async function runTelegramProbe(silent) {
+      const tg = App.config.providers.telegram;
+      if (!tg.enabled || !normalizeToken(tg.botToken)) return null;
+      try {
+        const results = await tgProbeRoutes(App.config, true);
+        const ok = results.filter(function (r) { return r.ok; })[0];
+        if (ok && !ok.apiError) {
+          if (!silent) addLog('success', 'telegram', 'Telegram Bot API доступен через ' + tgRouteLabel(ok.base) + ' (' + ok.ms + ' мс).');
+        } else if (ok && ok.apiError) {
+          addLog('warn', 'telegram', 'Telegram ответил ошибкой: ' + ok.apiError);
+        } else {
+          addLog('error', 'telegram', TgNet.lastError || 'Telegram Bot API недоступен.');
+        }
+        renderHeaderAndBanners();
+        return results;
+      } catch (e) { return null; }
+    }
+    function bindTelegramRouteUi() {
+      $('btnCopyMirrorCode').addEventListener('click', copyMirrorCode);
+      $('btnTgHelpCopyCode').addEventListener('click', copyMirrorCode);
+      $('btnShowMirrorCode').addEventListener('click', function () { showMirrorCode(); });
+      $('btnTgHelpDetails').addEventListener('click', function () {
+        const btn = document.querySelector('.dock-tabs .tab-btn[data-tab="settings"]');
+        if (btn) btn.click();
+        const det = $('tgMirrorDetails');
+        if (det) { det.open = true; if (det.scrollIntoView) det.scrollIntoView({ block: 'start' }); }
+      });
+      $('btnTgHelpRetry').addEventListener('click', async function () {
+        this.disabled = true;
+        $('tgHelpResult').textContent = 'Проверяю маршруты до Telegram...';
+        const results = await runTelegramProbe(false);
+        $('tgHelpResult').textContent = results ? tgFormatProbe(results) : '';
+        this.disabled = false;
+      });
+      const saveMirror = async function () {
+        const inp = $('inpTgHelpMirror');
+        const base = tgNormalizeBase(inp.value);
+        const out = $('tgHelpResult');
+        if (!base || tgIsDirect(base)) { out.textContent = 'Вставьте адрес вашего зеркала, например https://chrdk-tg.ваш-ник.workers.dev'; out.style.color = '#f2cc60'; return; }
+        const btn = $('btnTgHelpSave'); btn.disabled = true;
+        out.textContent = 'Проверяю зеркало ' + base + ' ...'; out.style.color = '';
+        try {
+          const tmp = JSON.parse(JSON.stringify(App.config));
+          const existing = tgParseMirrors(tmp.providers.telegram.apiBaseUrl).filter(function (b) { return !tgIsDirect(b) && b !== base; });
+          tmp.providers.telegram.apiBaseUrl = [base].concat(existing).join('\n');
+          const res = await tgTestConnection(tmp);
+          const viaMirror = TgNet.lastProbe && TgNet.lastProbe.results.some(function (r) { return r.base === base && r.ok; });
+          if (viaMirror) {
+            App.config.providers.telegram.apiBaseUrl = tmp.providers.telegram.apiBaseUrl;
+            persistConfig(); populateSettingsTab(true);
+            inp.value = '';
+            showToast('Зеркало работает и сохранено! Посты пойдут через него ✓', 'ok');
+          } else {
+            showToast('Зеркало не ответило — проверьте адрес', 'err');
+          }
+          out.textContent = res.details; out.style.color = res.ok ? '#7ee787' : '#ff7b72';
+        } catch (err) { out.textContent = err.message; out.style.color = '#ff7b72'; }
+        finally { btn.disabled = false; renderHeaderAndBanners(); }
+      };
+      $('btnTgHelpSave').addEventListener('click', saveMirror);
+      $('inpTgHelpMirror').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveMirror(); } });
+    }
+
     function renderHeaderAndBanners() {
       const cfg = App.config;
       const obs = App.obsClient ? App.obsClient.getSnapshot() : App.obs;
@@ -2505,7 +2942,11 @@
       const pillTgText = $('pillTgText');
       pillTg.className = 'status-pill';
       if (tgStat) {
-        if (tgStat.enabled && tgStat.configured) { pillTg.classList.add('ok'); pillTgText.textContent = 'TG: Готов'; }
+        if (tgStat.enabled && tgStat.configured && TgNet.unreachable) { pillTg.classList.add('err'); pillTgText.textContent = 'TG: Нет связи'; }
+        else if (tgStat.enabled && tgStat.configured) {
+          pillTg.classList.add('ok');
+          pillTgText.textContent = (TgNet.activeBase && !tgIsDirect(TgNet.activeBase)) ? 'TG: Готов • зеркало' : 'TG: Готов';
+        }
         else if (!tgStat.enabled) { pillTgText.textContent = 'TG: Выкл'; }
         else { pillTg.classList.add('warn'); pillTgText.textContent = 'TG: Укажите токен'; }
         const quickCard = $('quickSetupCard');
@@ -2513,6 +2954,7 @@
           const show = !tgStat.configured && !App.quickSetupDismissed;
           quickCard.style.display = show ? 'flex' : 'none';
         }
+        renderTelegramRouteUi(tgStat);
       }
 
       const chkMaster = $('chkAutopostMaster');
@@ -2700,7 +3142,7 @@
       setIf('inpTgBotToken', cfg.providers.telegram.botToken);
       setIf('inpTgChatId', cfg.providers.telegram.chatId);
       setIf('inpTgTestChatId', cfg.providers.telegram.testChatId);
-      setIf('inpTgApiBase', cfg.providers.telegram.apiBaseUrl);
+      setIf('inpTgApiBase', tgParseMirrors(cfg.providers.telegram.apiBaseUrl).filter(function (b) { return !tgIsDirect(b); }).join('\n'));
       setIf('chkObsEnabled', cfg.obs.enabled, true);
       setIf('inpObsHost', cfg.obs.host);
       setIf('inpObsPort', cfg.obs.port);
@@ -2847,6 +3289,13 @@
         try {
           const payload = { enabled: true, botToken: botToken, chatId: chatId, testChatId: App.config.providers.telegram.testChatId, apiBaseUrl: apiBase, proxyUrl: '' };
           const testRes = await tgTestConnection(Object.assign({}, App.config, { providers: Object.assign({}, App.config.providers, { telegram: payload }) }));
+          if (!testRes.ok && testRes.unreachable) {
+            // Токен/канал сохраняем — проблема только в сети; на вкладке появится помощник по зеркалу API.
+            App.config.providers.telegram = payload; persistConfig(); populateSettingsTab(true); renderHeaderAndBanners();
+            fb.textContent = testRes.details; fb.style.color = '#ff7b72';
+            showToast('Telegram заблокирован провайдером — настройте зеркало API (подсказка выше)', 'err');
+            return;
+          }
           if (!testRes.ok) { fb.textContent = testRes.details; fb.style.color = '#ff7b72'; showToast('Проверьте права бота в канале', 'err'); return; }
           App.config.providers.telegram = payload; persistConfig();
           fb.textContent = testRes.details; fb.style.color = '#7ee787';
@@ -3062,13 +3511,13 @@
       const handleFileUpload = async function (fileInput, targetType) {
         const file = fileInput.files && fileInput.files[0];
         if (!file) return;
-        const ext = (file.name.split('.').pop() || '').toLowerCase();
+        const ext = fileExt(file.name);
         const allowed = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp4', '.mov', '.webm'];
-        if (!allowed.includes('.' + ext)) { showToast('Неподдерживаемый формат. Разрешены: PNG, JPG, GIF, MP4, WEBP, MOV, WEBM', 'err'); fileInput.value = ''; return; }
+        if (!allowed.includes(ext)) { showToast('Неподдерживаемый формат. Разрешены: PNG, JPG, GIF, MP4, WEBP, MOV, WEBM', 'err'); fileInput.value = ''; return; }
         const kind = kindFromExt(file.name);
         if (!kind) { showToast('Неизвестный тип файла', 'err'); return; }
         const base = (file.name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 40)) || 'media';
-        const filename = base + '_' + Date.now().toString(36) + '.' + ext;
+        const filename = base + '_' + Date.now().toString(36) + ext;
         try {
           showToast('Загрузка файла...');
           await idbPut('files', { filename: filename, kind: kind, mime: mimeFromExt(file.name), blob: file, sizeBytes: file.size, updatedAt: new Date().toISOString() });
@@ -3142,7 +3591,7 @@
           botToken: $('inpTgBotToken').value.trim(),
           chatId: $('inpTgChatId').value.trim(),
           testChatId: $('inpTgTestChatId').value.trim(),
-          apiBaseUrl: $('inpTgApiBase').value.trim() || 'https://api.telegram.org',
+          apiBaseUrl: tgParseMirrors($('inpTgApiBase').value).join('\n') || TG_DIRECT_BASE,
           proxyUrl: ''
         };
       };
@@ -3151,10 +3600,12 @@
         try {
           App.config.stream.streamerName = $('inpStreamerName').value.trim() || 'CHRDK';
           App.config.providers.telegram = collectTelegramSettings();
+          TgNet.activeBase = ''; TgNet.unreachable = false;
           persistConfig();
           populateSettingsTab(true);
           renderHeaderAndBanners();
           showToast('Настройки Telegram сохранены! ✓');
+          runTelegramProbe(false);
         } catch (err) { showToast(err.message, 'err'); }
       });
 
@@ -3251,6 +3702,7 @@
       await refreshFileRecords();
       bindEvents();
       bindObsConnectionUi();
+      bindTelegramRouteUi();
       syncPresetDraftFromServer(true);
       populateSettingsTab(true);
       renderLiveTabFields();
@@ -3267,6 +3719,8 @@
         App.obsClient.onLog('info', 'obs', 'Подключение к OBS выключено в настройках.');
       }
       setTimeout(probeLegacyDaemon, 1500);
+      // Заранее проверяем маршрут до Telegram, чтобы о блокировке стало известно ДО начала эфира.
+      setTimeout(function () { runTelegramProbe(false); }, 2500);
 
       // 1s tick: stream duration + countdown
       setInterval(function () {
