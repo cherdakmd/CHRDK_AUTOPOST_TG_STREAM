@@ -17,7 +17,7 @@
 1. В доке: **⚙️ Настройки → 🌐 Зеркало API → «📋 Скопировать код зеркала»**
    (или скопируйте всё содержимое файла [`cloudflare-worker.txt`](cloudflare-worker.txt)).
 2. Откройте **[dash.cloudflare.com](https://dash.cloudflare.com/)** → зарегистрируйтесь по e-mail (бесплатно, без карты).
-3. **Workers & Pages → Create application → Start with Hello World!** → любое имя (например `chrdk-tg`) → **Deploy**.
+3. На главной кнопка **Create app** (или меню **Compute → Workers & Pages → Create application**) → **Start with Hello World!** → любое имя (например `chrdk-tg`) → **Deploy**.
    Если Cloudflare попросит придумать поддомен `workers.dev` — впишите любой ник (он станет частью адреса).
 4. **Edit code** → удалите весь код в редакторе → вставьте скопированный код → **Deploy**.
 5. Скопируйте адрес вида `https://chrdk-tg.ваш-ник.workers.dev`.

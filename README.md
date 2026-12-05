@@ -115,7 +115,7 @@ OBS → **Сервис → Настройки сервера WebSocket → По�
 
 **Решение — своё бесплатное зеркало Bot API на Cloudflare (≈2 минуты, ничего не ставится на ПК):**
 1. В доке нажмите **«📋 Код зеркала»** (карточка на вкладке «Эфир» или ⚙️ Настройки → 🌐 Зеркало API).
-2. **dash.cloudflare.com** → Workers & Pages → **Create application** → **Start with Hello World!** → **Deploy** → **Edit code** → вставьте код → **Deploy**.
+2. **dash.cloudflare.com** → **Create app** (или меню **Compute → Workers & Pages → Create application**) → **Start with Hello World!** → **Deploy** → **Edit code** → вставьте код → **Deploy**.
 3. Вставьте адрес `https://….workers.dev` в док → **«Проверить»**. Плашка станет **«TG: Готов • зеркало»**.
 
 Подробности, безопасность и запасной вариант на Deno Deploy — в [`telegram-mirror/README.md`](telegram-mirror/README.md).
