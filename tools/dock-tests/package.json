@@ -1,6 +1,11 @@
 {
   "name": "chrdk-dock-tests",
   "private": true,
-  "scripts": { "test": "node --test twitch-live.test.cjs" },
-  "devDependencies": { "jsdom": "24.1.3" }
+  "scripts": {
+    "test": "node --test *.test.cjs"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^5.0.2",
+    "jsdom": "24.1.3"
+  }
 }
