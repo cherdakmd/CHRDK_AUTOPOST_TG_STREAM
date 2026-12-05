@@ -1,0 +1,69 @@
+// CHRDK Telegram Bot API mirror — Cloudflare Worker (бесплатный тариф).
+//
+// Пересылает  https://<ваш-воркер>/bot<ТОКЕН>/<метод>  →  https://api.telegram.org/bot<ТОКЕН>/<метод>
+// и добавляет CORS-заголовки, чтобы браузерный док OBS мог к нему обращаться.
+// Ничего не хранит и не логирует. Разверните СВОЙ экземпляр: токен бота виден любому прокси,
+// поэтому никогда не используйте чужие «бесплатные» зеркала.
+//
+// Установка (2 минуты, без программ): dash.cloudflare.com → Workers & Pages → Create →
+// Worker («Hello World») → Deploy → Edit code → удалить всё → вставить этот файл → Deploy.
+// Адрес вида https://имя.ваш-ник.workers.dev вставьте в док: ⚙️ Настройки → Зеркало API.
+//
+// Deno Deploy: тот же файл, добавьте в конец строку  Deno.serve(handleRequest);
+
+const UPSTREAM = 'https://api.telegram.org';
+const MIRROR_VERSION = 1;
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Max-Age': '86400'
+};
+// Only Bot API method calls and file downloads are proxied — nothing else.
+const ALLOWED_PATH = /^\/(?:file\/)?bot\d{5,}:[A-Za-z0-9_-]{20,}\/[A-Za-z0-9_./-]{1,512}$/;
+
+function jsonResponse(obj, status) {
+  const headers = Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, CORS_HEADERS);
+  return new Response(JSON.stringify(obj), { status: status || 200, headers: headers });
+}
+
+async function handleRequest(request) {
+  const url = new URL(request.url);
+
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: CORS_HEADERS });
+  }
+  if (url.pathname === '/' || url.pathname === '/healthz') {
+    return jsonResponse({ ok: true, service: 'chrdk-telegram-mirror', version: MIRROR_VERSION });
+  }
+  if (!ALLOWED_PATH.test(url.pathname)) {
+    return jsonResponse({ ok: false, error_code: 404, description: 'Mirror only proxies /bot<token>/<method>' }, 404);
+  }
+  if (request.method !== 'GET' && request.method !== 'POST') {
+    return jsonResponse({ ok: false, error_code: 405, description: 'Method not allowed' }, 405);
+  }
+
+  const headers = new Headers();
+  const contentType = request.headers.get('Content-Type');
+  if (contentType) headers.set('Content-Type', contentType);
+
+  let upstream;
+  try {
+    upstream = await fetch(UPSTREAM + url.pathname + url.search, {
+      method: request.method,
+      headers: headers,
+      body: request.method === 'POST' ? await request.arrayBuffer() : undefined,
+      redirect: 'follow'
+    });
+  } catch (err) {
+    return jsonResponse({ ok: false, error_code: 502, description: 'Mirror could not reach api.telegram.org: ' + String(err) }, 502);
+  }
+
+  const outHeaders = new Headers(upstream.headers);
+  Object.keys(CORS_HEADERS).forEach(function (k) { outHeaders.set(k, CORS_HEADERS[k]); });
+  outHeaders.delete('Set-Cookie');
+  outHeaders.set('X-CHRDK-Mirror', String(MIRROR_VERSION));
+  return new Response(upstream.body, { status: upstream.status, headers: outHeaders });
+}
+
+export default { fetch: handleRequest };
