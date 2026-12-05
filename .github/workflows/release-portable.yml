@@ -1,0 +1,118 @@
+name: Build Portable Windows Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to upload Portable ZIP to (e.g. v1.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-portable-win64:
+    name: Assemble Zero-Install Portable Win64 ZIP
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies & compile TypeScript
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
+          npm prune --omit=dev
+
+      - name: Assemble Portable Package with Official Signed node.exe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $NodeVer = "v22.14.0"
+          $StageRoot = Join-Path $PWD "staging\CHRDK_Autopost"
+          New-Item -ItemType Directory -Force -Path "$StageRoot\runtime" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$StageRoot\data\uploads" | Out-Null
+
+          Write-Host "Downloading official signed node.exe ($NodeVer win-x64)..."
+          Invoke-WebRequest -Uri "https://nodejs.org/dist/$NodeVer/win-x64/node.exe" -OutFile "$StageRoot\runtime\node.exe"
+          & "$StageRoot\runtime\node.exe" -v
+
+          $FilesToCopy = @(
+            "1_УСТАНОВИТЬ_В_OBS.bat",
+            "УДАЛИТЬ_ИЗ_OBS.bat",
+            "ПРОЧИТАЙ_МЕНЯ_ИНСТРУКЦИЯ.txt",
+            "README.md",
+            "LICENSE",
+            "package.json",
+            "obs-autostart-chrdk.lua",
+            "obs-dock-loader.html",
+            "start-windows.bat",
+            "start-windows-hidden.vbs",
+            "stop-windows.bat",
+            "stop-windows-hidden.vbs",
+            "install-windows-autostart.bat"
+          )
+
+          foreach ($f in $FilesToCopy) {
+            Copy-Item -Path $f -Destination "$StageRoot\" -Force
+          }
+
+          Copy-Item -Path "scripts" -Destination "$StageRoot\scripts" -Recurse -Force
+          Copy-Item -Path "dist" -Destination "$StageRoot\dist" -Recurse -Force
+          Copy-Item -Path "public" -Destination "$StageRoot\public" -Recurse -Force
+          Copy-Item -Path "node_modules" -Destination "$StageRoot\node_modules" -Recurse -Force
+          Copy-Item -Path "data\config.example.json" -Destination "$StageRoot\data\config.example.json" -Force
+          New-Item -ItemType File -Force -Path "$StageRoot\data\uploads\.gitkeep" | Out-Null
+
+          Write-Host "Smoke-testing portable server + PNG card rendering..."
+          $env:PORT = "3745"
+          $proc = Start-Process -FilePath "$StageRoot\runtime\node.exe" -ArgumentList "dist/index.js" -WorkingDirectory $StageRoot -PassThru -WindowStyle Hidden
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 20; $i++) {
+              Start-Sleep -Milliseconds 500
+              try {
+                $health = Invoke-RestMethod -Uri "http://127.0.0.1:3745/api/health" -TimeoutSec 2
+                if ($health.ok) { $ready = $true; break }
+              } catch {}
+            }
+            if (-not $ready) { throw "Portable server failed health check" }
+
+            $cardBytes = Invoke-WebRequest -Uri "http://127.0.0.1:3745/api/card-preview?title=PortableTest" -UseBasicParsing
+            if ($cardBytes.Content.Length -lt 10000) { throw "Card PNG too small" }
+            Write-Host "Smoke test passed! Rendered PNG size: $($cardBytes.Content.Length) bytes"
+          } finally {
+            Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+          }
+
+          # Remove smoke-test generated state so user gets a clean first-run directory
+          Remove-Item -Path "$StageRoot\data\config.json" -Force -ErrorAction SilentlyContinue
+          Remove-Item -Path "$StageRoot\data\runtime.json" -Force -ErrorAction SilentlyContinue
+
+          Write-Host "Creating UTF-8 Portable ZIP archive..."
+          Push-Location "staging"
+          7z a -tzip -mx=7 -mcu=on "..\CHRDK_Autopost_Portable_Win64.zip" "CHRDK_Autopost"
+          Pop-Location
+          Get-Item "CHRDK_Autopost_Portable_Win64.zip" | Format-List Name, Length
+
+      - name: Upload Portable ZIP to GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $Tag = "${{ github.event.inputs.tag }}"
+          if (-not $Tag) {
+            $Tag = "${{ github.event.release.tag_name }}"
+          }
+          Write-Host "Uploading CHRDK_Autopost_Portable_Win64.zip to release $Tag..."
+          gh release upload $Tag "CHRDK_Autopost_Portable_Win64.zip#CHRDK_Autopost_Portable_Win64.zip (Portable — не требует Node.js!)" --clobber

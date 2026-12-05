@@ -23,12 +23,10 @@ if exist "%SHORTCUT_PATH%" (
   exit /b 0
 )
 
-echo Этот скрипт создаст ярлык тихого запуска в папке автозагрузки Windows
-echo и сразу установит зависимости npm (если они ещё не установлены).
-echo.
-if not exist "node_modules\" (
-  echo Устанавливаю пакеты npm...
-  call npm install
+call "%~dp0scripts\ensure-runtime.bat"
+if %errorlevel% neq 0 (
+  pause
+  exit /b 1
 )
 
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$ws = New-Object -ComObject WScript.Shell; $s = $ws.CreateShortcut('%SHORTCUT_PATH%'); $s.TargetPath = 'wscript.exe'; $s.Arguments = '\"%VBS_TARGET%\"'; $s.WorkingDirectory = '%~dp0'; $s.Description = 'CHRDK Autopost OBS Dock Server'; $s.Save()"
@@ -36,7 +34,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command "$ws = New-Object -ComObj
 if exist "%SHORTCUT_PATH%" (
   echo [OK] Готово! Теперь сервер будет тихо стартовать вместе с Windows.
   wscript.exe "%VBS_TARGET%"
-  echo [OK] Сервер также запущен прямо сейчас (http://localhost:3737).
+  echo [OK] Сервер также запущен прямо сейчас ^(http://localhost:3737^).
 ) else (
   echo [ОШИБКА] Не удалось создать ярлык автозагрузки.
 )

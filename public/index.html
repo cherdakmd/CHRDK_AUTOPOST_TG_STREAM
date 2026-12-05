@@ -63,6 +63,35 @@
       <div class="dock-body">
         <!-- ==================== TAB 1: ЭФИР ==================== -->
         <section id="tab-live" class="tab-pane active">
+          <!-- 1-Step Quick Onboarding Card (shown automatically until Telegram is configured) -->
+          <div id="quickSetupCard" class="obs-group" style="display: none; border-color: #3f67de; background: linear-gradient(180deg, rgba(40, 76, 184, 0.16), var(--obs-bg-panel));">
+            <div class="obs-group-header">
+              <span class="obs-group-title" style="color: #9db8ff;">👋 Быстрый старт (1 шаг)</span>
+              <button type="button" id="btnDismissQuickSetup" class="chip" title="Скрыть подсказку">Скрыть ✕</button>
+            </div>
+            <div class="hint-text" style="color: var(--obs-text);">
+              Создайте бота в <b>@BotFather</b> (<code>/newbot</code>), добавьте его в админы вашего ТГ-канала и вставьте данные ниже:
+            </div>
+            <div class="field">
+              <label for="inpQuickTgToken">Токен бота от @BotFather</label>
+              <input type="password" id="inpQuickTgToken" class="obs-input" placeholder="123456789:AAH..." autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="inpQuickTgChat">Ваш Telegram-канал (@username, t.me/... или -100...)</label>
+              <input type="text" id="inpQuickTgChat" class="obs-input" placeholder="@chrdk_stream" />
+            </div>
+            <details class="obs-details" style="padding: 5px 8px;">
+              <summary>🌐 Нужен прокси для обхода блокировок ТГ?</summary>
+              <div class="field" style="margin-top: 6px;">
+                <input type="text" id="inpQuickTgProxy" class="obs-input" placeholder="socks5://127.0.0.1:2080 или http://..." />
+              </div>
+            </details>
+            <button type="button" id="btnQuickConnectTg" class="btn btn-primary" style="width: 100%;">
+              ⚡ Подключить и проверить связь
+            </button>
+            <div id="quickSetupFeedback" class="hint-text"></div>
+          </div>
+
           <!-- Master Autopost Switch -->
           <div class="obs-group">
             <div class="toggle-row">
@@ -568,13 +597,14 @@
 
       <div class="obs-group">
         <div class="obs-group-header">
-          <span class="obs-group-title">Автозапуск вместе с OBS Studio (настройка 1 раз)</span>
+          <span class="obs-group-title">Встраивание в OBS Studio (в 1 клик!)</span>
+          <button type="button" id="btnCopyDockUrl" class="btn btn-sm">📋 Скопировать URL</button>
         </div>
         <div class="hint-text" style="color: var(--obs-text); line-height: 1.55;">
-          1. Первый раз запустите <code>start-windows.bat</code> (он скачает пакеты за 10 сек).<br />
-          2. В меню OBS откройте <b>Сервис → Скрипты</b>, нажмите <b>[+]</b> и выберите файл <code>obs-autostart-chrdk.lua</code> — теперь OBS сам тихо поднимает сервер при каждом запуске!<br />
-          3. Скопируйте готовый <b>URL для Док-панели</b> прямо из окна скрипта и вставьте его в <b>Док-панели → Пользовательские док-панели браузера...</b><br />
-          4. Проверьте, что включён <b>Сервис → Настройки сервера WebSocket</b> (порт 4455).
+          <b>Автоматический способ (рекомендуется):</b><br />
+          Закройте OBS и запустите файл <code>1_УСТАНОВИТЬ_В_OBS.bat</code> из папки проекта — он сам включит OBS WebSocket, сам синхронизирует пароль, сам добавит док-панель и тихий автозапуск при открытии OBS!<br /><br />
+          <b>Ручной способ:</b><br />
+          В меню OBS откройте <b>Док-панели → Пользовательские док-панели браузера...</b> и вставьте <code>http://localhost:3737</code> (или путь к <code>obs-dock-loader.html</code>).
         </div>
       </div>
     </aside>

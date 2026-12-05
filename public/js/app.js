@@ -7,6 +7,7 @@ const state = {
   previewMode: 'start', // 'start' | 'end'
   presetDraft: null,    // Local editable copy of current preset in "Шаблон" tab
   presetDirty: false,
+  quickSetupDismissed: false,
   cardPreviewUrl: '',
   cardDebounceTimer: null,
   streamSaveTimer: null,
@@ -184,7 +185,7 @@ function renderHeaderAndBanners() {
     pillObsText.textContent = 'OBS: Ожидание';
   }
 
-  // TG Status Pill
+  // TG Status Pill & Quick Onboarding Card
   const tgStat = providersStatus.find((p) => p.id === 'telegram');
   const pillTg = $('pillTgStatus');
   const pillTgText = $('pillTgText');
@@ -198,6 +199,12 @@ function renderHeaderAndBanners() {
     } else {
       pillTg.classList.add('warn');
       pillTgText.textContent = 'TG: Укажите токен';
+    }
+
+    const quickCard = $('quickSetupCard');
+    if (quickCard) {
+      const shouldShowQuick = !tgStat.configured && !state.quickSetupDismissed;
+      quickCard.style.display = shouldShowQuick ? 'flex' : 'none';
     }
   }
 
@@ -632,6 +639,81 @@ function refreshTelegramPreviewNow() {
 // ==================== EVENT BINDINGS ====================
 
 function bindEvents() {
+  // Quick Onboarding Card actions
+  const btnDismissQuick = $('btnDismissQuickSetup');
+  if (btnDismissQuick) {
+    btnDismissQuick.addEventListener('click', () => {
+      state.quickSetupDismissed = true;
+      $('quickSetupCard').style.display = 'none';
+    });
+  }
+
+  const btnQuickConnect = $('btnQuickConnectTg');
+  if (btnQuickConnect) {
+    btnQuickConnect.addEventListener('click', async () => {
+      const botToken = $('inpQuickTgToken').value.trim();
+      const chatId = $('inpQuickTgChat').value.trim();
+      const proxyUrl = $('inpQuickTgProxy').value.trim();
+      const fb = $('quickSetupFeedback');
+
+      if (!botToken || !chatId) {
+        fb.textContent = 'Укажите и токен бота, и @юзернейм (или ID) канала';
+        fb.style.color = '#f2cc60';
+        return;
+      }
+
+      btnQuickConnect.disabled = true;
+      fb.textContent = 'Проверяю связь с Telegram и сохраняю...';
+      fb.style.color = '';
+
+      try {
+        const tgPayload = {
+          enabled: true,
+          botToken,
+          chatId,
+          proxyUrl,
+          apiBaseUrl: state.server?.config?.providers?.telegram?.apiBaseUrl || 'https://api.telegram.org',
+        };
+        const testRes = await apiFetch('/api/providers/telegram/test', {
+          method: 'POST',
+          body: { telegram: tgPayload },
+        });
+        if (!testRes.ok) {
+          fb.textContent = testRes.details;
+          fb.style.color = '#ff7b72';
+          showToast('Проверьте права бота в канале', 'err');
+          return;
+        }
+        const saveRes = await apiFetch('/api/providers', {
+          method: 'PUT',
+          body: { telegram: tgPayload },
+        });
+        applyFullState(saveRes.state, false);
+        populateSettingsTab(true);
+        showToast('🎉 Telegram подключён! Панель готова к эфирам!');
+      } catch (err) {
+        fb.textContent = err.message;
+        fb.style.color = '#ff7b72';
+        showToast(err.message, 'err');
+      } finally {
+        btnQuickConnect.disabled = false;
+      }
+    });
+  }
+
+  const btnCopyUrl = $('btnCopyDockUrl');
+  if (btnCopyUrl) {
+    btnCopyUrl.addEventListener('click', async () => {
+      const urlToCopy = 'http://localhost:3737';
+      try {
+        await navigator.clipboard.writeText(urlToCopy);
+        showToast(`Скопировано: ${urlToCopy}`);
+      } catch {
+        showToast(`Адрес панели: ${urlToCopy}`);
+      }
+    });
+  }
+
   // Dock width toggle on desktop screens
   $('btnToggleDockWidth').addEventListener('click', () => {
     document.body.classList.toggle('force-dock-only');
