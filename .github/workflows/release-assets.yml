@@ -1,0 +1,45 @@
+name: Release assets (HTML only, no executables)
+
+# Публикуете релиз на GitHub → этот workflow сам собирает и прикладывает файлы:
+#   CHRDK_OBS_Dock.html                — один файл дока
+#   CHRDK_OBS_Dock_<тег>.zip           — док + ПРОЧИТАЙ_МЕНЯ.txt + cloudflare-worker.txt + mirror.html
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Тег существующего релиза (например v2.0.0-beta.1)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  assets:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - name: Checkout tagged commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - name: Build release files
+        run: |
+          set -e
+          mkdir -p out/pkg
+          cp CHRDK_OBS_Dock.html standalone/ПРОЧИТАЙ_МЕНЯ.txt telegram-mirror/cloudflare-worker.txt docs/mirror.html out/pkg/
+          (cd out/pkg && zip -q -X "../CHRDK_OBS_Dock_${TAG}.zip" *)
+          cp CHRDK_OBS_Dock.html out/CHRDK_OBS_Dock.html
+          # Гарантия «без исполняемых файлов»: релиз не соберётся, если что-то такое попало в пакет.
+          if find out -type f \( -iname '*.exe' -o -iname '*.bat' -o -iname '*.cmd' -o -iname '*.vbs' -o -iname '*.ps1' -o -iname '*.msi' -o -iname '*.dll' \) | grep -q .; then
+            echo "Executable files found in release package" >&2; exit 1
+          fi
+          unzip -l "out/CHRDK_OBS_Dock_${TAG}.zip"
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" out/CHRDK_OBS_Dock.html "out/CHRDK_OBS_Dock_${TAG}.zip" --clobber
