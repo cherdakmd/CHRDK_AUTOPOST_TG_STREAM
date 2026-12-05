@@ -404,23 +404,6 @@
             <div id="tgHelpResult" class="hint-text" style="white-space: pre-line;"></div>
           </div>
 
-          <div id="legacyWarnCard" class="obs-group obs-help-card err">
-            <div class="obs-group-header">
-              <span class="obs-group-title">⚠️ Найдена старая версия CHRDK (node.exe)</span>
-              <button type="button" id="btnDismissLegacy" class="chip" title="Скрыть">Скрыть ✕</button>
-            </div>
-            <div class="hint-text" style="color: var(--obs-text);">
-              На этом ПК всё ещё работает старый фоновый сервер CHRDK Autopost (порт 3737). Он подключается к OBS со старым паролем —
-              из-за него OBS и показывает <b>«Ошибка входа WebSocket»</b>. Новому доку он не нужен:
-            </div>
-            <ol class="obs-help-steps">
-              <li>OBS → <b>Сервис → Скрипты</b> → выберите <b>obs-autostart-chrdk.lua</b> → кнопка <b>«−»</b>.</li>
-              <li><b>Док-панели → Пользовательские док-панели браузера</b> → удалите старую панель с <b>localhost:3737</b> или <b>obs-dock-loader.html</b>.</li>
-              <li>Диспетчер задач → завершите процесс <b>node.exe</b> (или просто перезагрузите ПК).</li>
-              <li>Удалите старую папку CHRDK Autopost (v1.1.x) с .bat-файлами.</li>
-            </ol>
-          </div>
-
           <div id="quickSetupCard" class="obs-group" style="display: none; border-color: #3f67de; background: linear-gradient(180deg, rgba(40, 76, 184, 0.16), var(--obs-bg-panel));">
             <div class="obs-group-header">
               <span class="obs-group-title" style="color: #9db8ff;">👋 Мастер настройки</span>
@@ -616,6 +599,10 @@
               <div id="testPostStatus" class="test-status info"></div>
             </div>
 
+            <div id="postQueueBox" style="display:none; padding:8px; border:1px solid var(--obs-border); border-radius:6px;">
+              <div id="postQueueStatus" class="hint-text" style="white-space:pre-wrap;"></div>
+              <button type="button" id="btnCancelPostQueue" class="btn btn-sm">Отменить ожидание</button>
+            </div>
             <div id="activeSessionBox" style="display: none; padding-top: 4px; border-top: 1px solid var(--obs-border);">
               <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px;">
                 <span id="activeSessionLabel" class="hint-text" style="color: #7ee787;">📌 Пост активен в канале</span>
@@ -885,7 +872,7 @@
               <summary>🌐 Маршруты до Telegram — если заблокирован <span id="tgMirrorBadge" class="chip" style="pointer-events: none;">авто</span></summary>
               <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 6px;">
                 <div class="hint-text" style="color: var(--obs-text);">
-                  Док сам проверяет все пути и шлёт посты через <b>самый быстрый рабочий</b>, а если он отвалится — переключается на следующий.
+                  Док проверяет маршруты и выбирает рабочий. Если ответ на отправку потерян, повтор останавливается — пост мог уже попасть в канал.
                 </div>
                 <div id="tgRouteStatusList" class="route-status-list"></div>
 
@@ -894,6 +881,9 @@
                   <label class="switch"><input type="checkbox" id="chkTgMtEnabled" checked /><span class="slider"></span></label>
                 </div>
                 <div id="tgMtStatus" class="hint-text"></div>
+                <button type="button" id="btnTestWebSocketPost" class="btn btn-sm">🧪 Проверить отправку через WebSocket</button>
+                <div id="webSocketPostResult" class="hint-text" style="white-space:pre-wrap;"></div>
+                <span class="hint-text">Нужны сохранённые ключи и привязанная личка или тестовый чат. Док отправит и попытается удалить тестовое сообщение, не меняя маршрут автопостов.</span>
                 <details id="tgMtKeysDetails" class="obs-details" style="padding: 4px 8px;">
                   <summary>🔑 Свои ключи API (api_id / api_hash)</summary>
                   <div style="display: flex; flex-direction: column; gap: 6px; margin-top: 6px;">
@@ -3417,7 +3407,7 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
   ============================================================================ */
   (function () {
     'use strict';
-    const APP_VERSION = '2.0.0-beta.3';
+    const APP_VERSION = '2.0.0-beta.4';
     const DEFAULT_STREAMER = 'Стример';
 
     // ----------------------------- Utilities -----------------------------
@@ -3959,6 +3949,10 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
         const st = await this.call('GetStreamStatus');
         this.streaming = Boolean(st.outputActive);
         this.streamDurationSec = Math.floor(Number(st.outputDuration || 0) / 1000);
+        if (!this.streaming && App.postQueue && App.postQueue.state === 'waiting') {
+          await postQueueSave(null);
+          this.onLog('info', 'autopilot', 'OBS подтвердил, что эфир не идёт — отложенный автопост отменён.');
+        }
         if (this.streaming) {
           this.onLog('info', 'obs', 'Подключено к OBS Studio (эфир уже идёт — автопост не дублируется, доступна ручная отправка).');
         }
@@ -4540,7 +4534,9 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       const isUpload = /^send(Photo|Animation|Video)$/.test(method);
       const timeout = timeoutMs || (isUpload ? 180000 : 45000);
       const routes = tgRouteList(tg);
-      let base = await tgEnsureRoute(config, false);
+      let base;
+      try { base = await tgEnsureRoute(config, false); }
+      catch (e) { if (e && e.tgNetwork) e.tgBeforeSend = true; throw e; }
       // getUpdates и т.п. по WebSocket не переводятся — берём первый рабочий HTTP-маршрут.
       if (tgIsMt(base) && !TG_MT_METHODS[method]) return tgRequestHttpOnly(config, token, method, params, timeout);
       try {
@@ -4551,8 +4547,11 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       } catch (err) {
         if (!err.tgNetwork) throw err;
         // Таймаут отправки поста: Telegram мог успеть принять сообщение — повтор создал бы дубль в канале.
-        if (err.kind === 'timeout' && !TG_IDEMPOTENT[method]) {
-          throw new Error('Telegram не ответил за ' + Math.round(timeout / 1000) + ' с через ' + tgRouteLabel(base) + '. Пост мог уйти — проверьте канал перед повторной отправкой.');
+        if (!TG_IDEMPOTENT[method]) {
+          // Любой сетевой обрыв после отправки запроса неоднозначен, не только таймаут.
+          const ambiguous = new Error('Ответ Telegram потерян через ' + tgRouteLabel(base) + '. Пост мог уйти — проверьте канал перед повторной отправкой.');
+          ambiguous.tgAmbiguous = true;
+          throw ambiguous;
         }
         TgNet.activeBase = '';
         if (routes.length < 2) {
@@ -5204,10 +5203,78 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       }
     }
 
+    // Храним только один отложенный автопост. Отдельная запись не перетирается журналом.
+    const POST_QUEUE_KEY = 'pendingAutopost';
+    const POST_QUEUE_RETRY_MS = 30000;
+    async function postQueueSave(q) {
+      if (q) await idbPut('kv', { id: POST_QUEUE_KEY, value: q });
+      else await idbDelete('kv', POST_QUEUE_KEY);
+      App.postQueue = q;
+      renderHeaderAndBanners();
+    }
+    async function postQueueLoad() {
+      const queued = await idbGet('kv', POST_QUEUE_KEY);
+      App.postQueue = queued && queued.value || null;
+      if (App.postQueue && App.postQueue.state === 'sending') {
+        App.postQueue.state = 'uncertain';
+        await postQueueSave(App.postQueue);
+      }
+    }
+    function postQueueIdentity() {
+      const tg = App.config.providers.telegram;
+      return { bot: normalizeToken(tg.botToken).split(':')[0], chat: normalizeChatId(tg.chatId) };
+    }
+    function postQueueCanAttempt(q) {
+      const id = postQueueIdentity();
+      return Boolean(q && q.state === 'waiting' && App.config.automation.autopostEnabled &&
+        App.config.providers.telegram.enabled && q.bot === id.bot && q.chat === id.chat &&
+        App.obsClient && App.obsClient.streaming && (App.obsClient.connected || App.obsClient.simulated));
+    }
+    async function postQueueTick() {
+      const q = App.postQueue;
+      if (App.postQueueBusy || App.startPublishBusy || !postQueueCanAttempt(q) || Date.now() < (q.nextAttempt || 0)) return;
+      App.postQueueBusy = true;
+      try {
+        // В этот момент отправки сообщения ещё не было: проверка getMe безопасна для повтора.
+        try { await tgEnsureRoute(App.config, true); }
+        catch (e) {
+          if (App.postQueue === q && q.state === 'waiting') {
+            q.nextAttempt = Date.now() + POST_QUEUE_RETRY_MS;
+            await postQueueSave(q);
+          }
+          return;
+        }
+        if (App.postQueue !== q || !postQueueCanAttempt(q)) return;
+        // Если окно закроется во время отправки, после перезапуска не будем создавать дубль.
+        q.state = 'sending';
+        await postQueueSave(q);
+        const currentId = postQueueIdentity();
+        if (App.postQueue !== q || !App.obsClient.streaming || !(App.obsClient.connected || App.obsClient.simulated)) {
+          await postQueueSave(null); return;
+        }
+        if (q.bot !== currentId.bot || q.chat !== currentId.chat || !App.config.automation.autopostEnabled || !App.config.providers.telegram.enabled) {
+          q.state = 'waiting'; await postQueueSave(q); return;
+        }
+        await executeStartPublish('queue');
+      } catch (e) {
+        if (App.postQueue === q) {
+          q.state = 'uncertain';
+          try { await postQueueSave(q); } catch (_) {}
+          autopilotLog('warn', 'autopilot', 'Не удалось безопасно завершить обработку очереди. Проверьте канал перед повтором.');
+        }
+      } finally { App.postQueueBusy = false; }
+    }
+
     async function onObsStreamStarted() {
+      App.streamEpoch = (App.streamEpoch || 0) + 1;
+      if (App.autopilot.phase === 'publishing') {
+        autopilotLog('warn', 'autopilot', 'Предыдущая отправка ещё обрабатывается; повторный старт пропущен.');
+        return;
+      }
       const cfg = App.config;
       const rt = App.runtime;
 
+      if (App.postQueue) { autopilotLog('warn', 'autopilot', 'Есть отложенный или неподтверждённый пост. Проверьте очередь перед новым анонсом.'); return; }
       if (App.autopilot.phase === 'countdown_end') {
         clearCountdown();
         App.autopilot.phase = (rt.activeSession && !rt.activeSession.endedHandled) ? 'live_posted' : 'idle';
@@ -5241,6 +5308,15 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       }, 1000);
     }
     async function onObsStreamStopped() {
+      App.streamEpoch = (App.streamEpoch || 0) + 1;
+      if (App.postQueue && App.postQueue.state === 'waiting') {
+        await postQueueSave(null);
+        autopilotLog('info', 'autopilot', 'Эфир остановлен — отложенный автопост отменён.');
+      }
+      if (App.postQueue && App.postQueue.state === 'sending') {
+        App.postQueueStopped = true;
+        return; // Завершим пост после получения ответа об отправке.
+      }
       if (App.autopilot.phase === 'countdown_start') {
         clearCountdown();
         App.autopilot.phase = 'idle';
@@ -5312,7 +5388,17 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
     }
 
     async function executeStartPublish(trigger) {
+      if (trigger !== 'test' && trigger !== 'queue' && App.postQueue) {
+        showToast('Сначала проверьте или отмените отложенный пост', 'err');
+        return { ok: false };
+      }
+      if (trigger !== 'test' && App.startPublishBusy) {
+        showToast('Предыдущая отправка ещё выполняется', 'err'); return { ok: false };
+      }
+      if (trigger !== 'test') App.startPublishBusy = true;
+      try {
       const cfg = App.config;
+      const startEpoch = App.streamEpoch || 0;
       const preset = getActivePreset();
       if (!cfg.providers.telegram.enabled) {
         autopilotLog('error', 'autopilot', 'Telegram выключен в настройках. Проверьте вкладку «Настройки».');
@@ -5330,6 +5416,40 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
         try { await twitchApplyForAutopost(); }
         catch (e) { autopilotLog('warn', 'twitch', 'Twitch: ' + twitchErrText(e)); }
       }
+      if (trigger === 'auto' && !normalizeChatId(cfg.providers.telegram.chatId)) {
+        App.autopilot.phase = 'idle'; renderAll();
+        autopilotLog('error', 'telegram', 'Не указан канал Telegram — автопост не отправлен.');
+        return { ok: false };
+      }
+      if (trigger === 'auto') {
+        // Если все маршруты недоступны ещё до отправки, повтор безопасен.
+        try { await tgEnsureRoute(cfg, true); }
+        catch (e) {
+          if (e && e.tgNetwork && (App.streamEpoch || 0) === startEpoch && App.obsClient && App.obsClient.streaming && (App.obsClient.connected || App.obsClient.simulated)) {
+            const identity = postQueueIdentity();
+            try {
+              await postQueueSave({ state: 'waiting', bot: identity.bot, chat: identity.chat, nextAttempt: Date.now() + POST_QUEUE_RETRY_MS });
+              App.autopilot.phase = 'idle';
+              autopilotLog('warn', 'autopilot', 'Telegram недоступен до отправки. Автопост в очереди; повтор через 30 секунд, пока идёт эфир.');
+              renderAll(); return { ok: false, queued: true };
+            } catch (storageError) { autopilotLog('error', 'autopilot', 'Не удалось сохранить очередь: ' + storageError.message); }
+          }
+          App.autopilot.phase = 'idle'; renderAll();
+          autopilotLog('error', 'telegram', 'Проверка перед автопостом: ' + (e.message || e));
+          return { ok: false };
+        }
+        if ((App.streamEpoch || 0) !== startEpoch || !App.obsClient || !App.obsClient.streaming || !(App.obsClient.connected || App.obsClient.simulated)) {
+          App.autopilot.phase = 'idle'; renderAll(); return { ok: false };
+        }
+        // Маркер до первой отправки тоже переживает перезапуск OBS: исход может быть неизвестен.
+        const identity = postQueueIdentity();
+        try { await postQueueSave({ state: 'sending', bot: identity.bot, chat: identity.chat }); }
+        catch (e) {
+          App.autopilot.phase = 'idle'; renderAll();
+          autopilotLog('error', 'autopilot', 'Не удалось сохранить защиту от дублей. Автопост отменён: ' + e.message);
+          return { ok: false };
+        }
+      }
       const publishedContext = { streamer: cfg.stream.streamerName, title: cfg.stream.title, category: cfg.stream.category, now: new Date() };
       const textHtml = renderTemplateHtml(preset.templateHtml, publishedContext);
       // Снимок шаблона/кнопок относится именно к опубликованному посту, а не к последующим правкам пресета.
@@ -5340,8 +5460,19 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       try { media = await resolveMediaAttachment(preset); }
       catch (e) { autopilotLog('error', 'autopilot', 'Ошибка подготовки медиа: ' + (e && e.message ? e.message : e)); }
 
+      if ((trigger === 'auto' || trigger === 'queue') && App.postQueue) {
+        const id = postQueueIdentity();
+        if (!App.obsClient.streaming || App.postQueueStopped || (trigger === 'auto' && (App.streamEpoch || 0) !== startEpoch)) {
+          App.postQueueStopped = false; await postQueueSave(null);
+          App.autopilot.phase = 'idle'; renderAll(); return { ok: false };
+        }
+        if (!(App.obsClient.connected || App.obsClient.simulated) || id.bot !== App.postQueue.bot || id.chat !== App.postQueue.chat || !cfg.automation.autopostEnabled || !cfg.providers.telegram.enabled) {
+          App.postQueue.state = 'waiting'; App.postQueue.nextAttempt = Date.now() + POST_QUEUE_RETRY_MS;
+          await postQueueSave(App.postQueue); App.autopilot.phase = 'idle'; renderAll(); return { ok: false, queued: true };
+        }
+      }
       const refs = [];
-      let error = null;
+      let error = null, publishError = null;
       try {
         const targetOverride = (trigger === 'test' && cfg.providers.telegram.testChatId) ? cfg.providers.telegram.testChatId : undefined;
         const ref = await tgPublishStreamStart(cfg, {
@@ -5356,7 +5487,7 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
         autopilotLog('success', 'telegram', modeLabel + 'Анонс опубликован в Telegram (' + ref.chatId + ', msg #' + ref.messageId + ')' + pinLabel);
       } catch (e) {
         const msg = (e && e.message) ? e.message : String(e);
-        error = msg;
+        error = msg; publishError = e;
         autopilotLog('error', 'telegram', 'Ошибка публикации: ' + msg);
       }
 
@@ -5368,6 +5499,15 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
         return { ok: refs.length > 0 };
       }
 
+      if ((trigger === 'queue' || trigger === 'auto') && App.postQueue && refs.length === 0) {
+        if (publishError && publishError.tgBeforeSend && App.obsClient.streaming) {
+          App.postQueue.state = 'waiting'; App.postQueue.nextAttempt = Date.now() + POST_QUEUE_RETRY_MS;
+          await postQueueSave(App.postQueue);
+        } else {
+          App.postQueue.state = publishError && publishError.tgApi ? 'failed' : 'uncertain';
+          await postQueueSave(App.postQueue);
+        }
+      }
       if (refs.length > 0) {
         const nowIso = new Date().toISOString();
         const session = {
@@ -5380,16 +5520,31 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
         App.autopilot.lastAutopostAt = nowIso;
         App.autopilot.activeSession = session;
         App.autopilot.phase = 'live_posted';
-        persistRuntime();
+        if ((trigger === 'auto' || trigger === 'queue') && App.postQueue) {
+          try {
+            // Сначала сохраняем ссылку на пост; только затем снимаем маркер отправки.
+            await idbPut('kv', { id: 'runtime', value: App.runtime });
+            await postQueueSave(null);
+          } catch (e) {
+            if (App.postQueue) App.postQueue.state = 'uncertain';
+            autopilotLog('warn', 'autopilot', 'Пост отправлен, но не удалось сохранить его состояние. Проверьте канал перед повтором.');
+          }
+        } else persistRuntime();
         renderAll();
         showToast('Анонс успешно опубликован в Telegram! 🚀');
+        if ((trigger === 'queue' || trigger === 'auto') && !App.obsClient.streaming) {
+          App.postQueueStopped = false;
+          await onObsStreamStopped();
+        } else { App.postQueueStopped = false; }
         return { ok: true };
       } else {
+        App.postQueueStopped = false;
         App.autopilot.phase = 'idle';
         renderAll();
         showToast(error || 'Не удалось опубликовать анонс', 'err');
         return { ok: false };
       }
+      } finally { if (trigger !== 'test') App.startPublishBusy = false; }
     }
 
     async function executeStreamEndAction() {
@@ -5589,24 +5744,6 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       }
     }
 
-    // Detect the legacy Node daemon (v1.1.x) that keeps knocking on OBS with a stale password.
-    function probeLegacyDaemon() {
-      if (App.legacyDismissed || typeof fetch !== 'function') return;
-      let ctrl = null;
-      try { ctrl = new AbortController(); } catch (e) {}
-      const timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 2500);
-      fetch('http://127.0.0.1:3737/api/health', { mode: 'no-cors', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
-        .then(function () {
-          clearTimeout(timer);
-          if (App.legacyDismissed) return;
-          App.legacyDetected = true;
-          const card = $('legacyWarnCard');
-          if (card) card.classList.add('visible');
-          addLog('warn', 'system', '⚠️ Обнаружен старый фоновый сервер CHRDK (node.exe, порт 3737). Он может вызывать «Ошибка входа WebSocket» в OBS — удалите obs-autostart-chrdk.lua в Сервис → Скрипты.');
-        })
-        .catch(function () { clearTimeout(timer); });
-    }
-
     async function applyObsPasswordAndConnect(password) {
       App.config.obs.password = String(password || '').trim();
       App.config.obs.enabled = true;
@@ -5668,10 +5805,6 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
         if (card && card.scrollIntoView) card.scrollIntoView({ block: 'start' });
         const inp = $('inpObsHelpPassword');
         if (inp && $('obsHelpPasswordRow').style.display !== 'none') inp.focus();
-      });
-      $('btnDismissLegacy').addEventListener('click', function () {
-        App.legacyDismissed = true;
-        $('legacyWarnCard').classList.remove('visible');
       });
     }
 
@@ -5790,8 +5923,34 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
         return results;
       } catch (e) { return null; }
     }
+    async function testWebSocketPost() {
+      const tg = App.config.providers.telegram;
+      const token = normalizeToken(tg.botToken);
+      const target = normalizeChatId((App.config.test && App.config.test.dmChatId) || tg.testChatId);
+      if (!tg.enabled || !token || !tgMtAvailable(tg)) throw new Error('Сохраните токен бота, включите WebSocket и укажите api_id / api_hash в настройках.');
+      if (!target) throw new Error('Сначала привяжите личку на вкладке «Эфир → Тест» или сохраните ID тестового чата в настройках.');
+      if (target === normalizeChatId(tg.chatId)) throw new Error('Тестовый чат совпадает с основным каналом. Укажите другой тестовый чат или привяжите личку.');
+      if (!confirm('Отправить тестовое сообщение через WebSocket в ' + target + ' и затем попытаться удалить его?')) return 'Проверка отменена.';
+      let sent;
+      try {
+        sent = await tgMtCall(tg, token, 'sendMessage', { chat_id: target, text: '🧪 Проверка WebSocket CHRDK. Это тестовое сообщение будет удалено.', parse_mode: 'HTML' }, 45000);
+      } catch (e) {
+        if (e && e.tgNetwork) throw new Error('Нет подтверждения отправки. Сообщение могло прийти — проверьте тестовый чат. ' + e.message);
+        throw e;
+      }
+      try { await tgMtCall(tg, token, 'deleteMessage', { chat_id: target, message_id: sent.message_id }, 45000); }
+      catch (e) { throw new Error('Сообщение #' + sent.message_id + ' отправлено через WebSocket, но не удалено. Удалите его вручную в ' + target + '. ' + e.message); }
+      return '✅ WebSocket: тестовое сообщение отправлено и удалено в ' + target + '.';
+    }
     function bindTelegramRouteUi() {
       bindMirrorWizard();
+      $('btnTestWebSocketPost').addEventListener('click', async function () {
+        const result = $('webSocketPostResult');
+        this.disabled = true; result.textContent = '⏳ Проверка WebSocket…';
+        try { result.textContent = await testWebSocketPost(); }
+        catch (e) { result.textContent = '❌ ' + (e.message || e); }
+        finally { this.disabled = false; }
+      });
       $('chkTgMtEnabled').addEventListener('change', function () { try { renderHeaderAndBanners(); } catch (e) {} });
       $('btnCopyMirrorCode').addEventListener('click', copyMirrorCode);
       $('btnTgHelpCopyCode').addEventListener('click', copyMirrorCode);
@@ -6307,6 +6466,17 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       const cdr = getCooldownRemainingMinutes();
       cdBadge.textContent = cdr > 0 ? ('🛡 Кулдаун: ' + cdr + ' мин') : '';
 
+      const queueBox = $('postQueueBox');
+      const queue = App.postQueue;
+      queueBox.style.display = queue ? 'block' : 'none';
+      if (queue) {
+        const id = postQueueIdentity();
+        $('postQueueStatus').textContent = queue.state === 'waiting'
+          ? (id.bot !== queue.bot || id.chat !== queue.chat ? '⚠️ Отложенный автопост приостановлен: изменился бот или канал. Отмените его или верните прежние настройки.' : '⏳ Автопост ждёт связи с Telegram. Повтор каждые 30 секунд, пока идёт эфир и OBS подключён.')
+          : queue.state === 'sending' ? '⏳ Отправляем отложенный пост…' : queue.state === 'failed' ? '⚠️ Telegram отклонил пост. Проверьте журнал и настройки, затем отмените очередь.' : '⚠️ Результат отправки неизвестен. Проверьте канал, прежде чем отправлять снова.';
+        $('btnCancelPostQueue').disabled = queue.state === 'sending' || Boolean(App.postQueueBusy);
+        $('btnCancelPostQueue').textContent = queue.state === 'waiting' ? 'Отменить ожидание' : 'Я проверил канал — убрать предупреждение';
+      }
       const activeBox = $('activeSessionBox');
       const session = ap.activeSession;
       if (session && !session.endedHandled && session.messages && session.messages.length > 0) {
@@ -6715,6 +6885,11 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       $('inpStreamTitle').addEventListener('input', handleStreamDraftInput);
       $('inpStreamCategory').addEventListener('input', handleStreamDraftInput);
 
+      $('btnCancelPostQueue').addEventListener('click', async function () {
+        if (App.postQueueBusy || !App.postQueue || App.postQueue.state === 'sending') return;
+        await postQueueSave(null);
+        autopilotLog('info', 'autopilot', 'Отложенный автопост удалён пользователем.');
+      });
       $('btnPublishNow').addEventListener('click', async function () {
         this.disabled = true;
         try {
@@ -7044,6 +7219,7 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
         if (!confirm('Сбросить ВСЕ настройки, пресеты и загруженные файлы к заводским?')) return;
         await idbDelete('kv', 'config');
         await idbDelete('kv', 'runtime');
+        await idbDelete('kv', POST_QUEUE_KEY);
         const all = await idbAll('files');
         for (const f of all) { try { await idbDelete('files', f.filename); } catch (e) {} }
         location.reload();
@@ -7072,6 +7248,8 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       try { const r = await idbGet('kv', 'runtime'); rt = r && r.value; } catch (e) {}
       App.config = deepDefaults(cfg);
       App.runtime = rt ? Object.assign(createDefaultRuntime(), rt) : createDefaultRuntime();
+      try { await postQueueLoad(); }
+      catch (e) { App.postQueue = null; }
       if (App.runtime.activeSession && !App.runtime.activeSession.endedHandled) {
         App.autopilot.phase = 'live_posted';
       }
@@ -7098,12 +7276,12 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       } else {
         App.obsClient.onLog('info', 'obs', 'Подключение к OBS выключено в настройках.');
       }
-      setTimeout(probeLegacyDaemon, 1500);
       // Заранее проверяем маршрут до Telegram, чтобы о блокировке стало известно ДО начала эфира.
       setTimeout(function () { runTelegramProbe(false); }, 2500);
 
       // Частота проверки ограничена внутри twitchLiveTick; при перезагрузке дока проверка возобновится.
       setInterval(twitchLiveTick, 5000);
+      setInterval(function () { postQueueTick(); }, 5000);
 
       // 1s tick: stream duration + countdown
       setInterval(function () {
