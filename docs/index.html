@@ -404,23 +404,6 @@
             <div id="tgHelpResult" class="hint-text" style="white-space: pre-line;"></div>
           </div>
 
-          <div id="legacyWarnCard" class="obs-group obs-help-card err">
-            <div class="obs-group-header">
-              <span class="obs-group-title">⚠️ Найдена старая версия CHRDK (node.exe)</span>
-              <button type="button" id="btnDismissLegacy" class="chip" title="Скрыть">Скрыть ✕</button>
-            </div>
-            <div class="hint-text" style="color: var(--obs-text);">
-              На этом ПК всё ещё работает старый фоновый сервер CHRDK Autopost (порт 3737). Он подключается к OBS со старым паролем —
-              из-за него OBS и показывает <b>«Ошибка входа WebSocket»</b>. Новому доку он не нужен:
-            </div>
-            <ol class="obs-help-steps">
-              <li>OBS → <b>Сервис → Скрипты</b> → выберите <b>obs-autostart-chrdk.lua</b> → кнопка <b>«−»</b>.</li>
-              <li><b>Док-панели → Пользовательские док-панели браузера</b> → удалите старую панель с <b>localhost:3737</b> или <b>obs-dock-loader.html</b>.</li>
-              <li>Диспетчер задач → завершите процесс <b>node.exe</b> (или просто перезагрузите ПК).</li>
-              <li>Удалите старую папку CHRDK Autopost (v1.1.x) с .bat-файлами.</li>
-            </ol>
-          </div>
-
           <div id="quickSetupCard" class="obs-group" style="display: none; border-color: #3f67de; background: linear-gradient(180deg, rgba(40, 76, 184, 0.16), var(--obs-bg-panel));">
             <div class="obs-group-header">
               <span class="obs-group-title" style="color: #9db8ff;">👋 Мастер настройки</span>
@@ -5761,24 +5744,6 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       }
     }
 
-    // Detect the legacy Node daemon (v1.1.x) that keeps knocking on OBS with a stale password.
-    function probeLegacyDaemon() {
-      if (App.legacyDismissed || typeof fetch !== 'function') return;
-      let ctrl = null;
-      try { ctrl = new AbortController(); } catch (e) {}
-      const timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 2500);
-      fetch('http://127.0.0.1:3737/api/health', { mode: 'no-cors', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
-        .then(function () {
-          clearTimeout(timer);
-          if (App.legacyDismissed) return;
-          App.legacyDetected = true;
-          const card = $('legacyWarnCard');
-          if (card) card.classList.add('visible');
-          addLog('warn', 'system', '⚠️ Обнаружен старый фоновый сервер CHRDK (node.exe, порт 3737). Он может вызывать «Ошибка входа WebSocket» в OBS — удалите obs-autostart-chrdk.lua в Сервис → Скрипты.');
-        })
-        .catch(function () { clearTimeout(timer); });
-    }
-
     async function applyObsPasswordAndConnect(password) {
       App.config.obs.password = String(password || '').trim();
       App.config.obs.enabled = true;
@@ -5840,10 +5805,6 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
         if (card && card.scrollIntoView) card.scrollIntoView({ block: 'start' });
         const inp = $('inpObsHelpPassword');
         if (inp && $('obsHelpPasswordRow').style.display !== 'none') inp.focus();
-      });
-      $('btnDismissLegacy').addEventListener('click', function () {
-        App.legacyDismissed = true;
-        $('legacyWarnCard').classList.remove('visible');
       });
     }
 
@@ -7315,7 +7276,6 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       } else {
         App.obsClient.onLog('info', 'obs', 'Подключение к OBS выключено в настройках.');
       }
-      setTimeout(probeLegacyDaemon, 1500);
       // Заранее проверяем маршрут до Telegram, чтобы о блокировке стало известно ДО начала эфира.
       setTimeout(function () { runTelegramProbe(false); }, 2500);
 
