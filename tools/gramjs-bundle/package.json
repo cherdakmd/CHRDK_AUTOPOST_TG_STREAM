@@ -1,0 +1,8 @@
+{
+  "name": "chrdk-gramjs-bundle",
+  "private": true,
+  "description": "Сборка GramJS (MTProto через WebSocket) для вшивания в CHRDK_OBS_Dock.html. Запуск: npm install && npm run build",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": { "telegram": "2.26.22", "buffer": "6.0.3" },
+  "devDependencies": { "esbuild": "0.25.0" }
+}

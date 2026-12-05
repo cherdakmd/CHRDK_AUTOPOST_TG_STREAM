@@ -31,10 +31,13 @@ jobs:
           cp CHRDK_OBS_Dock.html _site/index.html
           cp CHRDK_OBS_Dock.html _site/CHRDK_OBS_Dock.html
           cp -r docs/assets/. _site/assets/ 2>/dev/null || true
+          # Инструкция «своё зеркало за 2 минуты» + код Worker'а (страница подгружает его по относительному пути).
+          cp docs/mirror.html _site/mirror.html
+          cp telegram-mirror/cloudflare-worker.txt _site/cloudflare-worker.txt
           touch _site/.nojekyll
           # Offline archive: only the HTML dock + text instructions.
           (cd standalone && zip -q -r ../_site/CHRDK_OBS_Dock_offline.zip CHRDK_OBS_Dock.html *.txt)
-          zip -q -j _site/CHRDK_OBS_Dock_offline.zip telegram-mirror/cloudflare-worker.txt
+          zip -q -j _site/CHRDK_OBS_Dock_offline.zip telegram-mirror/cloudflare-worker.txt docs/mirror.html
           ls -la _site
 
       - name: Upload Pages artifact

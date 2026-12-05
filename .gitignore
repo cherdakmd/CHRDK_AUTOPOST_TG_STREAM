@@ -4,3 +4,4 @@ _site/
 *.log
 .env
 Unselected files/
+tools/gramjs-bundle/dist/

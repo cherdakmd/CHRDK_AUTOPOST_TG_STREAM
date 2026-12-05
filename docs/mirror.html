@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CHRDK Autopost — своё зеркало Telegram Bot API за 2 минуты</title>
+  <style>
+    :root { --bg: #15171c; --panel: #1e2129; --border: #2e3340; --text: #e6e8ee; --muted: #9aa1b2; --accent: #3f67de; --ok: #2ea043; --warn: #d29922; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif; }
+    main { max-width: 820px; margin: 0 auto; padding: 28px 18px 60px; }
+    h1 { font-size: 26px; margin: 0 0 6px; }
+    h2 { font-size: 19px; margin: 34px 0 10px; }
+    p.lead { color: var(--muted); margin-top: 0; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; margin: 14px 0; }
+    .step { display: grid; grid-template-columns: 44px 1fr; gap: 14px; }
+    .num { width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 19px; }
+    .step h3 { margin: 6px 0 6px; font-size: 17px; }
+    .ui { display: inline-block; padding: 1px 8px; border-radius: 5px; background: #2b3242; border: 1px solid #3a4357; font-weight: 600; white-space: nowrap; }
+    .ui.blue { background: #2f56c9; border-color: #4f78f0; color: #fff; }
+    code { background: #11131a; border: 1px solid var(--border); padding: 1px 6px; border-radius: 4px; font-family: Consolas, monospace; font-size: 13.5px; }
+    pre { background: #0f1116; border: 1px solid var(--border); border-radius: 8px; padding: 12px; overflow: auto; max-height: 340px; font: 12.5px/1.45 Consolas, monospace; }
+    button { appearance: none; border: 1px solid #4f78f0; background: var(--accent); color: #fff; font-weight: 600; padding: 9px 16px; border-radius: 6px; cursor: pointer; font-size: 14px; }
+    button.ghost { background: transparent; color: var(--text); border-color: var(--border); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .note { border-left: 3px solid var(--warn); padding: 8px 12px; background: rgba(210,153,34,0.08); border-radius: 4px; }
+    .ok { border-left-color: var(--ok); background: rgba(46,160,67,0.08); }
+    .mock { margin-top: 10px; background: #0f1116; border: 1px dashed #3a4357; border-radius: 8px; padding: 10px 12px; font-size: 13.5px; color: var(--muted); }
+    .mock .bar { display: flex; justify-content: space-between; align-items: center; color: var(--text); }
+    a { color: #8fb0ff; }
+    table { border-collapse: collapse; width: 100%; font-size: 14px; }
+    td, th { border: 1px solid var(--border); padding: 7px 9px; text-align: left; vertical-align: top; }
+    #copyState { color: #7ee787; font-size: 13.5px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>🌐 Своё зеркало Telegram Bot API</h1>
+  <p class="lead">Нужно, если провайдер блокирует <code>api.telegram.org</code>, а WebSocket-маршрут (как у Telegram Web) и общее зеркало CHRDK у вас тоже не работают — или если вы хотите, чтобы токен бота не проходил через чужой сервер. Бесплатно, без программ на ПК, ~2 минуты.</p>
+
+  <div class="card note ok">
+    <b>Как это работает.</b> Cloudflare Worker — маленький скрипт на серверах Cloudflare за пределами блокировки. Док в OBS шлёт запрос на ваш адрес <code>https://….workers.dev/bot&lt;токен&gt;/sendPhoto</code>, Worker пересылает его в Telegram и возвращает ответ. Ничего не хранит и не логирует. Бесплатный тариф — 100 000 запросов в сутки (доку нужно ~10 за эфир).
+  </div>
+
+  <h2>Шаги</h2>
+
+  <div class="card step">
+    <div class="num">1</div>
+    <div>
+      <h3>Скопируйте код зеркала</h3>
+      <div class="row">
+        <button id="btnCopy" type="button">📋 Скопировать код</button>
+        <button id="btnShow" type="button" class="ghost">👁 Показать код</button>
+        <span id="copyState"></span>
+      </div>
+      <pre id="code" style="display:none;">Загружаю код…</pre>
+      <p style="margin-bottom:0;">Или в доке: <span class="ui">⚙️ Настройки</span> → <span class="ui">🌐 Маршруты до Telegram</span> → <span class="ui">📋 Скопировать код</span>.</p>
+    </div>
+  </div>
+
+  <div class="card step">
+    <div class="num">2</div>
+    <div>
+      <h3>Создайте Worker на Cloudflare</h3>
+      <ol>
+        <li>Откройте <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener">dash.cloudflare.com</a> и зарегистрируйтесь по e-mail (бесплатно, карта не нужна).</li>
+        <li>На главной нажмите <span class="ui blue">Create app</span>. Если такой кнопки нет — меню слева <span class="ui">Compute</span> → <span class="ui">Workers &amp; Pages</span> → <span class="ui blue">Create application</span>.</li>
+        <li>Выберите <span class="ui">Start with Hello World!</span>.</li>
+        <li>Придумайте имя, например <code>chrdk-tg</code>. Переключатели доступа (Access) не трогайте — оставьте выключенными.</li>
+        <li>Нажмите <span class="ui blue">Deploy</span>. Если Cloudflare попросит придумать поддомен <code>workers.dev</code> — впишите любой ник.</li>
+      </ol>
+      <div class="mock"><div class="bar"><span>Hello World! · <b>chrdk-tg</b></span><span class="ui blue">Deploy</span></div></div>
+    </div>
+  </div>
+
+  <div class="card step">
+    <div class="num">3</div>
+    <div>
+      <h3>Вставьте код и задеплойте</h3>
+      <ol>
+        <li>После деплоя нажмите <span class="ui">Edit code</span> (или <span class="ui">Continue to project</span> → <span class="ui">Edit code</span>).</li>
+        <li>В редакторе слева выделите всё <code>Ctrl+A</code>, удалите и вставьте код <code>Ctrl+V</code>.</li>
+        <li>Нажмите <span class="ui blue">Deploy</span> справа сверху.</li>
+        <li>Откройте адрес Worker'а в браузере — должно показать <code>{"ok":true,"service":"chrdk-telegram-mirror",…}</code>.</li>
+      </ol>
+      <div class="mock"><div class="bar"><span>worker.js — <i>вставленный код</i></span><span class="ui blue">Deploy</span></div></div>
+    </div>
+  </div>
+
+  <div class="card step">
+    <div class="num">4</div>
+    <div>
+      <h3>Вставьте адрес в док</h3>
+      <ol>
+        <li>Скопируйте адрес вида <code>https://chrdk-tg.ваш-ник.workers.dev</code>.</li>
+        <li>В доке: <span class="ui">⚙️ Настройки</span> → <span class="ui">🌐 Маршруты до Telegram</span> → шаг 4 мастера → поле «Адрес зеркала».</li>
+        <li><span class="ui">🔌 Проверить связь</span> → <span class="ui blue">💾 Сохранить ТГ</span>. В строке маршрутов появится ваше зеркало с ✅.</li>
+      </ol>
+    </div>
+  </div>
+
+  <h2>Если что-то не так</h2>
+  <table>
+    <tr><th>Симптом</th><th>Что делать</th></tr>
+    <tr><td>Адрес Worker'а показывает «Hello World!»</td><td>Код не вставлен или не нажат <b>Deploy</b> после вставки (шаг 3).</td></tr>
+    <tr><td>Ошибка 403 / страница Cloudflare Access</td><td>При создании включили Access. Worker → <b>Settings → Domains &amp; Routes</b> → выключите Access для <code>workers.dev</code>.</td></tr>
+    <tr><td>У некоторых провайдеров <code>*.workers.dev</code> не открывается</td><td>Привяжите свой домен к Worker'у (<b>Settings → Domains &amp; Routes → Add → Custom domain</b>) и впишите его в док.</td></tr>
+    <tr><td>«ответ не в формате Telegram Bot API»</td><td>Адрес указывает не на Worker (опечатка, лишний путь). Нужен только корень: <code>https://имя.ник.workers.dev</code>.</td></tr>
+    <tr><td>Медленно (3–5 с на запрос)</td><td>Нормально для РФ — провайдеры замедляют Cloudflare. Пост всё равно уйдёт: док ждёт до 3 минут на загрузку медиа.</td></tr>
+  </table>
+
+  <h2>Про маршруты в доке</h2>
+  <p>Док сам проверяет все пути и шлёт через самый быстрый: <b>ваши зеркала</b> → <b>WebSocket как у Telegram Web</b> (без сервера, работает там, где открывается web.telegram.org) → <b>api.telegram.org</b> → <b>общее зеркало CHRDK</b> (запасной путь, только если остальное недоступно). Каждый путь можно выключить в настройках.</p>
+  <p style="color: var(--muted); font-size: 13.5px;">CHRDK Autopost · <a href="https://github.com/cherdakmd/CHRDK_AUTOPOST_TG_STREAM">GitHub</a> · <a href="./">открыть док</a></p>
+</main>
+<script>
+  (function () {
+    var codeEl = document.getElementById('code');
+    var state = document.getElementById('copyState');
+    var code = '';
+    var sources = ['cloudflare-worker.txt', 'https://raw.githubusercontent.com/cherdakmd/CHRDK_AUTOPOST_TG_STREAM/main/telegram-mirror/cloudflare-worker.txt'];
+    function load(i) {
+      if (i >= sources.length) { codeEl.textContent = 'Не удалось загрузить код. Скопируйте его в доке (⚙️ Настройки → Маршруты) или из файла cloudflare-worker.txt в архиве.'; return Promise.resolve(''); }
+      return fetch(sources[i], { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
+        .then(function (t) { if (t.indexOf('chrdk-telegram-mirror') < 0) throw new Error('bad'); code = t; codeEl.textContent = t; return t; })
+        .catch(function () { return load(i + 1); });
+    }
+    var ready = load(0);
+    document.getElementById('btnShow').addEventListener('click', function () { codeEl.style.display = codeEl.style.display === 'none' ? 'block' : 'none'; });
+    document.getElementById('btnCopy').addEventListener('click', function () {
+      ready.then(function () {
+        if (!code) { state.textContent = 'Код не загрузился — см. подсказку ниже'; codeEl.style.display = 'block'; return; }
+        (navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject()).then(function () { state.textContent = '✅ Скопировано — переходите к шагу 2'; },
+          function () { codeEl.style.display = 'block'; var r = document.createRange(); r.selectNodeContents(codeEl); var s = getSelection(); s.removeAllRanges(); s.addRange(r); state.textContent = 'Код выделен — нажмите Ctrl+C'; });
+      });
+    });
+  })();
+</script>
+</body>
+</html>
