@@ -44,6 +44,29 @@ async function bootstrap(): Promise<void> {
   // Serve API
   app.use('/api', createApiRouter(store, obsService, engine, providers));
 
+  let serverRef: ReturnType<typeof app.listen> | null = null;
+
+  const shutdown = async () => {
+    if (serverRef) {
+      serverRef.close();
+    }
+    await obsService.destroy();
+    process.exit(0);
+  };
+
+  // Graceful local-only shutdown endpoint (replaces taskkill in stop scripts)
+  app.post('/api/shutdown', (req, res) => {
+    const remote = req.socket.remoteAddress || '';
+    const isLoopback =
+      remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+    if (!isLoopback) {
+      res.status(403).json({ ok: false, error: 'Shutdown allowed from localhost only' });
+      return;
+    }
+    res.json({ ok: true });
+    setTimeout(() => void shutdown(), 150);
+  });
+
   // Serve OBS Dock Frontend
   const publicDir = path.resolve(process.cwd(), 'public');
   app.use(express.static(publicDir));
@@ -70,11 +93,16 @@ async function bootstrap(): Promise<void> {
     obsService.start();
   });
 
-  const shutdown = async () => {
-    server.close();
-    await obsService.destroy();
-    process.exit(0);
-  };
+  serverRef = server;
+
+  server.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRINUSE') {
+      console.log(`[OK] Сервер CHRDK Autopost уже запущен на порту ${PORT}.`);
+      process.exit(0);
+    }
+    console.error('Ошибка запуска сервера:', err);
+    process.exit(1);
+  });
 
   process.on('SIGINT', () => void shutdown());
   process.on('SIGTERM', () => void shutdown());
