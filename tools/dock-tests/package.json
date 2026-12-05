@@ -1,0 +1,6 @@
+{
+  "name": "chrdk-dock-tests",
+  "private": true,
+  "scripts": { "test": "node --test twitch-live.test.cjs" },
+  "devDependencies": { "jsdom": "24.1.3" }
+}

@@ -844,6 +844,13 @@
                 <span class="slider"></span>
               </label>
             </div>
+            <div class="toggle-row">
+              <div class="toggle-info">
+                <span class="toggle-title">Обновлять пост при изменениях на Twitch</span>
+                <span class="toggle-sub">Проверка раз в минуту во время эфира; decapi.me может задерживать изменения до 3 минут. Обновляется текст поста, не картинка.</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="chkTwitchLiveUpdate" checked /><span class="slider"></span></label>
+            </div>
           </div>
 
           <div class="obs-group">
@@ -3410,7 +3417,7 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
   ============================================================================ */
   (function () {
     'use strict';
-    const APP_VERSION = '2.0.0-beta.2';
+    const APP_VERSION = '2.0.0-beta.3';
     const DEFAULT_STREAMER = 'Стример';
 
     // ----------------------------- Utilities -----------------------------
@@ -3655,7 +3662,7 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
         // Мастер первого запуска: шаг и признак завершения.
         onboarding: { step: 1, started: false, done: false, dismissed: false },
         // Twitch: откуда подтягивать название и категорию эфира (пусто = ник из кнопки Twitch).
-        twitch: { channel: '', autoFetch: true },
+        twitch: { channel: '', autoFetch: true, liveUpdate: true },
         presets: presets
       };
     }
@@ -5087,14 +5094,14 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       const enc = encodeURIComponent(login);
       const out = await Promise.all([
         twitchFetchText('title/' + enc, timeoutMs),
-        twitchFetchText('game/' + enc, timeoutMs).catch(function () { return ''; })
+        twitchFetchText('game/' + enc, timeoutMs).catch(function () { return null; })
       ]);
-      return { login: login, title: out[0], category: out[1], at: Date.now() };
+      return { login: login, title: out[0], category: out[1] == null ? '' : out[1], categoryAvailable: out[1] !== null, at: Date.now() };
     }
     function twitchApplyInfo(info) {
       const cfg = App.config;
       if (info.title) cfg.stream.title = info.title;
-      if (info.category) cfg.stream.category = info.category;
+      if (info.category || info.categoryAvailable === true) cfg.stream.category = info.category;
       App.twitchLast = info;
       persistConfig();
       renderLiveTabFields();
@@ -5125,6 +5132,55 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       } else {
         autopilotLog('warn', 'twitch', 'Не удалось взять название с Twitch: ' + r.error + '. Пост уйдёт с названием из дока.');
       }
+    }
+    // Только опубликованный пост текущего эфира; один запрос за раз, с повторами после ошибок.
+    const TWITCH_LIVE_POLL_MS = 60000;
+    function twitchCanUpdateLive(session, login) {
+      return Boolean(session && App.runtime.activeSession === session && !session.endedHandled && session.twitchLive &&
+        App.config.twitch && App.config.twitch.liveUpdate !== false && App.config.providers.telegram.enabled &&
+        App.obsClient && App.obsClient.streaming && (App.obsClient.connected || App.obsClient.simulated) &&
+        App.autopilot.phase === 'live_posted' && login && login === twitchResolveChannel());
+    }
+    function twitchLiveTick() {
+      const session = App.runtime.activeSession;
+      const login = twitchResolveChannel();
+      if (App.twitchLivePending || !twitchCanUpdateLive(session, login)) return;
+      if (Date.now() - (App.twitchLiveLastCheck || 0) < TWITCH_LIVE_POLL_MS) return;
+      App.twitchLiveLastCheck = Date.now();
+      const work = (async function () {
+        try {
+          const info = await twitchFetchInfo(login, 8000);
+          if (!twitchCanUpdateLive(session, login)) return;
+          const title = info.title || session.title;
+          const category = info.categoryAvailable === false ? session.category : info.category;
+          if (title === session.title && category === session.category) return;
+          const snap = session.twitchLive;
+          const html = renderTemplateHtml(snap.template, { streamer: snap.streamer, title: title, category: category, now: new Date(snap.at) });
+          for (const ref of session.messages) {
+            if (!twitchCanUpdateLive(session, login)) return;
+            const limit = ref.hasMedia ? 1024 : 4096;
+            if (html.slice(0, limit) !== String(snap.text || '').slice(0, limit)) {
+              const params = { chat_id: ref.chatId, message_id: Number(ref.messageId), parse_mode: 'HTML',
+                reply_markup: { inline_keyboard: buildKeyboard(snap.buttons) } };
+              const method = ref.hasMedia ? 'editMessageCaption' : 'editMessageText';
+              if (ref.hasMedia) params.caption = html.slice(0, limit);
+              else { params.text = html.slice(0, limit); params.link_preview_options = { is_disabled: snap.disableWebPreview }; }
+              try { await tgRequest(App.config, method, params); }
+              catch (e) { if (!/message is not modified/i.test(String(e && e.message))) throw e; }
+            }
+          }
+          // Запрос мог завершиться после остановки эфира; executeStreamEndAction ждёт нас.
+          if (App.runtime.activeSession !== session || session.endedHandled) return;
+          session.title = title; session.category = category; snap.text = html;
+          persistRuntime();
+          if (twitchCanUpdateLive(session, login)) twitchApplyInfo({ login: login, title: title, category: category, categoryAvailable: true, at: Date.now() });
+          autopilotLog('info', 'twitch', 'Пост обновлён по данным Twitch: «' + title + '»' + (category ? ' • ' + category : '') + '.');
+        } catch (e) {
+          if (twitchCanUpdateLive(session, login)) autopilotLog('warn', 'twitch', 'Не удалось обновить пост с Twitch: ' + twitchErrText(e) + '. Повторим позже.');
+        }
+      })();
+      App.twitchLivePending = work;
+      work.finally(function () { if (App.twitchLivePending === work) App.twitchLivePending = null; });
     }
     function renderTwitchUi() {
       const cfg = App.config;
@@ -5274,9 +5330,12 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
         try { await twitchApplyForAutopost(); }
         catch (e) { autopilotLog('warn', 'twitch', 'Twitch: ' + twitchErrText(e)); }
       }
-      const textHtml = renderTemplateHtml(preset.templateHtml, {
-        streamer: cfg.stream.streamerName, title: cfg.stream.title, category: cfg.stream.category
-      });
+      const publishedContext = { streamer: cfg.stream.streamerName, title: cfg.stream.title, category: cfg.stream.category, now: new Date() };
+      const textHtml = renderTemplateHtml(preset.templateHtml, publishedContext);
+      // Снимок шаблона/кнопок относится именно к опубликованному посту, а не к последующим правкам пресета.
+      const liveSnapshot = { template: preset.templateHtml, streamer: publishedContext.streamer,
+        at: publishedContext.now.toISOString(), buttons: JSON.parse(JSON.stringify(preset.buttons || [])),
+        disableWebPreview: Boolean(preset.disableWebPreview), text: textHtml };
       let media = null;
       try { media = await resolveMediaAttachment(preset); }
       catch (e) { autopilotLog('error', 'autopilot', 'Ошибка подготовки медиа: ' + (e && e.message ? e.message : e)); }
@@ -5313,8 +5372,8 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
         const nowIso = new Date().toISOString();
         const session = {
           id: uid('sess'), startedAt: nowIso, publishedAt: nowIso,
-          title: cfg.stream.title, category: cfg.stream.category, presetId: preset.id,
-          messages: refs, endedHandled: false
+          title: publishedContext.title, category: publishedContext.category, presetId: preset.id,
+          messages: refs, endedHandled: false, twitchLive: liveSnapshot
         };
         App.runtime.lastAutopostAt = nowIso;
         App.runtime.activeSession = session;
@@ -5341,6 +5400,9 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       if (!session || session.endedHandled || session.messages.length === 0) { App.autopilot.phase = 'idle'; renderAll(); return { ok: true }; }
       App.autopilot.phase = 'ending_post';
       renderHeaderAndBanners();
+      // Уже отправленное редактирование должно завершиться до финального сообщения.
+      if (App.twitchLivePending) await App.twitchLivePending;
+      if (App.runtime.activeSession !== session || session.endedHandled) return { ok: true };
       const preset = cfg.presets.find(function (p) { return p.id === session.presetId; }) || getActivePreset();
       const endTextHtml = renderTemplateHtml(preset.endTemplateHtml, {
         streamer: cfg.stream.streamerName, title: session.title || cfg.stream.title, category: session.category || cfg.stream.category
@@ -6419,6 +6481,7 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       setIf('inpStreamerName', cfg.stream.streamerName);
       setIf('inpTwitchChannel', (cfg.twitch && cfg.twitch.channel) || '');
       setIf('chkTwitchAutoFetch', !cfg.twitch || cfg.twitch.autoFetch !== false, true);
+      setIf('chkTwitchLiveUpdate', !cfg.twitch || cfg.twitch.liveUpdate !== false, true);
       renderTwitchUi();
       setIf('chkTgEnabled', cfg.providers.telegram.enabled, true);
       setIf('inpTgBotToken', cfg.providers.telegram.botToken);
@@ -6861,6 +6924,11 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
         persistConfig(); renderTwitchUi();
         showToast(e.target.checked ? 'Название и категория будут браться с Twitch при старте' : 'Название берётся только из дока');
       });
+      $('chkTwitchLiveUpdate').addEventListener('change', function (e) {
+        App.config.twitch = Object.assign({}, App.config.twitch, { liveUpdate: e.target.checked });
+        persistConfig();
+        showToast(e.target.checked ? 'Обновление поста с Twitch включено' : 'Обновление поста с Twitch выключено');
+      });
       $('btnTwitchCheck').addEventListener('click', async function () {
         const out = $('twitchCheckResult');
         const typed = $('inpTwitchChannel').value.trim();
@@ -6904,7 +6972,8 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
           App.config.stream.streamerName = $('inpStreamerName').value.trim();
           App.config.twitch = Object.assign({}, App.config.twitch, {
             channel: twitchParseLogin($('inpTwitchChannel').value) || '',
-            autoFetch: $('chkTwitchAutoFetch').checked
+            autoFetch: $('chkTwitchAutoFetch').checked,
+            liveUpdate: $('chkTwitchLiveUpdate').checked
           });
           const prevTg = App.config.providers.telegram;
           App.config.providers.telegram = collectTelegramSettings();
@@ -7032,6 +7101,9 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       setTimeout(probeLegacyDaemon, 1500);
       // Заранее проверяем маршрут до Telegram, чтобы о блокировке стало известно ДО начала эфира.
       setTimeout(function () { runTelegramProbe(false); }, 2500);
+
+      // Частота проверки ограничена внутри twitchLiveTick; при перезагрузке дока проверка возобновится.
+      setInterval(twitchLiveTick, 5000);
 
       // 1s tick: stream duration + countdown
       setInterval(function () {
