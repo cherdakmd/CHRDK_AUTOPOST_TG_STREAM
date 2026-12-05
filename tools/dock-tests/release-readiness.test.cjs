@@ -43,3 +43,16 @@ test('route checks disclose the token to enabled mirrors; disabled shared mirror
   assert.ok(!calls.some(x => x.base === shared)); assert.ok(calls.some(x => x.base === 'https://own.example'));
   dom.window.close();
 });
+
+test('shared-mirror disclosure remains visible in the dock and distribution instructions', () => {
+  const { dom } = routes();
+  const checkbox = dom.window.document.getElementById('chkTgSharedMirror');
+  assert.ok(checkbox);
+  const text = checkbox.closest('.toggle-row').textContent;
+  assert.match(text, /При проверке маршрутов/);
+  assert.match(text, /токеном бота/);
+  assert.match(text, /выключите/);
+  const instructions = fs.readFileSync(path.join(root, 'standalone/ПРОЧИТАЙ_МЕНЯ.txt'), 'utf8');
+  assert.match(instructions, /токен бота передаётся ему даже при наличии другого пути/);
+  dom.window.close();
+});
