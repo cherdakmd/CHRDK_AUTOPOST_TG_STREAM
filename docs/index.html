@@ -1,0 +1,2884 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CHRDK Autopost — OBS Studio Dock (автономный веб-док)</title>
+  <style>
+    :root {
+      /* Native OBS Studio "Yami" Dark Palette */
+      --obs-bg-base: #272a33;
+      --obs-bg-panel: #1f2229;
+      --obs-bg-elevated: #2e323d;
+      --obs-bg-input: #17191f;
+      --obs-border: #363a47;
+      --obs-border-strong: #464b5c;
+
+      --obs-btn-bg: #363a47;
+      --obs-btn-hover: #434858;
+      --obs-btn-active: #2b2e39;
+
+      --obs-primary: #284cb8;
+      --obs-primary-hover: #345cd4;
+      --obs-primary-soft: rgba(40, 76, 184, 0.22);
+
+      --obs-live: #d83b3b;
+      --obs-live-hover: #e64848;
+      --obs-live-soft: rgba(216, 59, 59, 0.18);
+
+      --obs-success: #2ea043;
+      --obs-success-soft: rgba(46, 160, 67, 0.18);
+
+      --obs-warn: #d29922;
+      --obs-warn-soft: rgba(210, 153, 34, 0.18);
+
+      --obs-text: #e6e8ee;
+      --obs-text-muted: #9aa1b2;
+      --obs-text-dim: #6e7587;
+
+      /* Telegram Dark Preview Colors */
+      --tg-bg: #0e1621;
+      --tg-bubble: #182533;
+      --tg-btn: rgba(43, 82, 120, 0.62);
+      --tg-btn-hover: rgba(54, 101, 148, 0.78);
+      --tg-accent: #6ab2f2;
+      --tg-quote-bg: rgba(106, 178, 242, 0.10);
+
+      --radius-sm: 4px;
+      --radius-md: 6px;
+      --radius-lg: 8px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      background: var(--obs-bg-base);
+      color: var(--obs-text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif;
+      font-size: 12.5px;
+      line-height: 1.4;
+      overflow-x: hidden;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: var(--obs-bg-panel); }
+    ::-webkit-scrollbar-thumb { background: #434857; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #555b6e; }
+
+    .app-workspace { display: flex; justify-content: center; min-height: 100vh; width: 100%; }
+    .dock-shell { width: 100%; min-height: 100vh; background: var(--obs-bg-base); display: flex; flex-direction: column; }
+    .desktop-preview-aside { display: none; }
+
+    @media (min-width: 880px) {
+      body:not(.force-dock-only) .app-workspace {
+        max-width: 1120px; margin: 0 auto; padding: 16px; gap: 18px; align-items: flex-start;
+      }
+      body:not(.force-dock-only) .dock-shell {
+        width: 440px; flex-shrink: 0; min-height: calc(100vh - 32px);
+        border: 1px solid var(--obs-border); border-radius: var(--radius-lg);
+        box-shadow: 0 12px 36px rgba(0, 0, 0, 0.38); overflow: hidden;
+      }
+      body:not(.force-dock-only) .desktop-preview-aside {
+        display: flex; flex-direction: column; flex: 1; min-width: 360px;
+        position: sticky; top: 16px; gap: 12px;
+      }
+      body:not(.force-dock-only) .inline-mobile-preview { display: none; }
+      body.force-dock-only .app-workspace { background: #14161b; padding: 16px 0; }
+      body.force-dock-only .dock-shell {
+        width: 365px; min-height: calc(100vh - 32px); border: 1px solid var(--obs-border-strong);
+        border-radius: var(--radius-md); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+      }
+    }
+
+    .dock-header {
+      background: var(--obs-bg-panel); border-bottom: 1px solid var(--obs-border);
+      padding: 8px 10px; position: sticky; top: 0; z-index: 30;
+    }
+    .dock-brand-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+    .brand-title { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 13px; letter-spacing: 0.3px; color: #ffffff; }
+    .brand-dot { width: 9px; height: 9px; border-radius: 50%; background: #63697a; flex-shrink: 0; transition: all 0.2s ease; }
+    .brand-dot.streaming { background: var(--obs-live); box-shadow: 0 0 0 3px rgba(216, 59, 59, 0.28); animation: pulseLive 1.6s infinite; }
+    @keyframes pulseLive { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+
+    .header-pills { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: var(--radius-sm);
+      font-size: 11px; font-weight: 600; background: var(--obs-bg-elevated); border: 1px solid var(--obs-border);
+      color: var(--obs-text-muted); white-space: nowrap;
+    }
+    .status-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--obs-text-dim); }
+    .status-pill.ok { color: #7ee787; background: rgba(46, 160, 67, 0.14); border-color: rgba(46, 160, 67, 0.35); }
+    .status-pill.ok .dot { background: #3fb950; }
+    .status-pill.live { color: #ff8b8b; background: var(--obs-live-soft); border-color: rgba(216, 59, 59, 0.48); }
+    .status-pill.live .dot { background: var(--obs-live); }
+    .status-pill.warn { color: #f2cc60; background: var(--obs-warn-soft); border-color: rgba(210, 153, 34, 0.4); }
+    .status-pill.warn .dot { background: var(--obs-warn); }
+    .status-pill.soon { opacity: 0.72; font-size: 10.5px; }
+
+    .desktop-mode-toggle { display: none; }
+    @media (min-width: 880px) { .desktop-mode-toggle { display: inline-flex; } }
+
+    .dock-tabs {
+      display: grid; grid-template-columns: repeat(4, 1fr); background: #1a1d24;
+      border-bottom: 1px solid var(--obs-border); padding: 3px 6px 0; gap: 3px;
+    }
+    .tab-btn {
+      appearance: none; background: transparent; border: 1px solid transparent; border-bottom: none;
+      color: var(--obs-text-muted); font-size: 11.5px; font-weight: 600; padding: 6px 4px;
+      border-radius: var(--radius-sm) var(--radius-sm) 0 0; cursor: pointer; transition: background 0.12s, color 0.12s;
+      display: flex; align-items: center; justify-content: center; gap: 4px;
+    }
+    .tab-btn:hover { color: var(--obs-text); background: rgba(255, 255, 255, 0.04); }
+    .tab-btn.active { background: var(--obs-bg-base); color: #ffffff; border-color: var(--obs-border); position: relative; }
+    .tab-btn.active::after { content: ''; position: absolute; bottom: -1px; left: 0; right: 0; height: 2px; background: var(--obs-bg-base); }
+
+    .autopilot-banner {
+      margin: 8px 8px 0; padding: 9px 10px; border-radius: var(--radius-md); border: 1px solid var(--obs-border);
+      background: var(--obs-bg-panel); display: none; flex-direction: column; gap: 7px;
+    }
+    .autopilot-banner.visible { display: flex; }
+    .autopilot-banner.countdown-start { background: linear-gradient(180deg, rgba(216, 59, 59, 0.22), rgba(31, 34, 41, 0.96)); border-color: rgba(216, 59, 59, 0.65); }
+    .autopilot-banner.countdown-end, .autopilot-banner.cooldown-skip { background: linear-gradient(180deg, rgba(210, 153, 34, 0.2), rgba(31, 34, 41, 0.96)); border-color: rgba(210, 153, 34, 0.6); }
+    .banner-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 12px; }
+    .banner-progress-track { width: 100%; height: 5px; background: rgba(0, 0, 0, 0.4); border-radius: 3px; overflow: hidden; }
+    .banner-progress-bar { height: 100%; background: var(--obs-live); transition: width 0.35s linear; }
+    .autopilot-banner.countdown-end .banner-progress-bar { background: var(--obs-warn); }
+    .banner-actions { display: flex; gap: 6px; }
+
+    .dock-body { padding: 8px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+    .tab-pane { display: none; flex-direction: column; gap: 8px; }
+    .tab-pane.active { display: flex; }
+
+    .obs-group {
+      background: var(--obs-bg-panel); border: 1px solid var(--obs-border); border-radius: var(--radius-md);
+      padding: 9px 10px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .obs-group-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .obs-group-title { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.45px; color: var(--obs-text-muted); }
+
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .field label { font-size: 11.5px; color: var(--obs-text-muted); font-weight: 500; display: flex; align-items: center; justify-content: space-between; }
+    .obs-input, .obs-select, .obs-textarea {
+      width: 100%; background: var(--obs-bg-input); color: var(--obs-text); border: 1px solid var(--obs-border);
+      border-radius: var(--radius-sm); padding: 6px 8px; font-size: 12.5px; font-family: inherit; outline: none; transition: border-color 0.15s;
+    }
+    .obs-input:focus, .obs-select:focus, .obs-textarea:focus { border-color: #4a72e8; }
+    .obs-textarea { resize: vertical; min-height: 86px; line-height: 1.45; font-family: 'JetBrains Mono', Consolas, monospace; font-size: 11.8px; }
+    .hint-text { font-size: 11px; color: var(--obs-text-dim); line-height: 1.35; }
+
+    .btn {
+      appearance: none; background: var(--obs-btn-bg); color: var(--obs-text); border: 1px solid var(--obs-border-strong);
+      border-radius: var(--radius-sm); padding: 6px 10px; font-size: 12px; font-weight: 600; font-family: inherit; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px; transition: background 0.12s, border-color 0.12s, transform 0.05s; user-select: none;
+    }
+    .btn:hover:not(:disabled) { background: var(--obs-btn-hover); }
+    .btn:active:not(:disabled) { background: var(--obs-btn-active); transform: translateY(0.5px); }
+    .btn:disabled { opacity: 0.48; cursor: not-allowed; }
+    .btn-sm { padding: 4px 7px; font-size: 11px; }
+    .btn-primary { background: var(--obs-primary); border-color: #3f67de; color: #ffffff; }
+    .btn-primary:hover:not(:disabled) { background: var(--obs-primary-hover); }
+    .btn-live { background: var(--obs-live); border-color: #e35656; color: #ffffff; }
+    .btn-live:hover:not(:disabled) { background: var(--obs-live-hover); }
+    .btn-row { display: flex; gap: 6px; }
+    .btn-row > .btn-grow { flex: 1; }
+
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 3px 0; }
+    .toggle-info { display: flex; flex-direction: column; gap: 1px; }
+    .toggle-title { font-size: 12.5px; font-weight: 600; color: var(--obs-text); }
+    .toggle-sub { font-size: 11px; color: var(--obs-text-dim); }
+    .switch { position: relative; display: inline-block; width: 36px; height: 20px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; cursor: pointer; inset: 0; background-color: #383c4a; border: 1px solid #4b5062; transition: 0.18s; border-radius: 20px; }
+    .slider::before { position: absolute; content: ''; height: 14px; width: 14px; left: 2px; bottom: 2px; background-color: #cfd3df; transition: 0.18s; border-radius: 50%; }
+    .switch input:checked + .slider { background-color: var(--obs-primary); border-color: #4f78f0; }
+    .switch input:checked + .slider::before { transform: translateX(16px); background-color: #ffffff; }
+
+    .media-mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .media-card {
+      background: var(--obs-bg-input); border: 1px solid var(--obs-border); border-radius: var(--radius-sm); padding: 7px 8px;
+      cursor: pointer; display: flex; flex-direction: column; gap: 2px; transition: border-color 0.12s, background 0.12s;
+    }
+    .media-card:hover { border-color: var(--obs-border-strong); }
+    .media-card.selected { background: var(--obs-primary-soft); border-color: #4d76ed; }
+    .media-card-title { font-weight: 700; font-size: 11.8px; color: #ffffff; }
+    .media-card-desc { font-size: 10.5px; color: var(--obs-text-muted); }
+
+    .chip-bar { display: flex; flex-wrap: wrap; gap: 4px; }
+    .chip { appearance: none; background: var(--obs-bg-elevated); border: 1px solid var(--obs-border); color: var(--obs-text); font-size: 11px; padding: 2px 6px; border-radius: 3px; cursor: pointer; }
+    .chip:hover { background: var(--obs-btn-hover); }
+
+    .buttons-editor-list { display: flex; flex-direction: column; gap: 6px; }
+    .button-edit-item { background: var(--obs-bg-input); border: 1px solid var(--obs-border); border-radius: var(--radius-sm); padding: 7px; display: flex; flex-direction: column; gap: 5px; }
+    .button-edit-top { display: flex; align-items: center; gap: 6px; }
+    .button-edit-bottom { display: grid; grid-template-columns: 1fr 96px; gap: 5px; }
+
+    .tg-preview-container { background: var(--tg-bg); border: 1px solid #24303f; border-radius: var(--radius-md); padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+    .tg-channel-bar { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: #7d93a8; padding-bottom: 4px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+    .tg-bubble { background: var(--tg-bubble); border-radius: 10px 10px 10px 3px; overflow: hidden; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); }
+    .tg-media-wrap { width: 100%; aspect-ratio: 16 / 9; background: #0c121b; position: relative; overflow: hidden; }
+    .tg-media-wrap img, .tg-media-wrap video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .tg-text-body { padding: 9px 11px 8px; font-size: 12.8px; line-height: 1.45; color: #f5f5f5; white-space: pre-wrap; word-break: break-word; }
+    .tg-text-body b, .tg-text-body strong { font-weight: 700; color: #ffffff; }
+    .tg-text-body code { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 11.8px; background: rgba(0, 0, 0, 0.28); padding: 1px 4px; border-radius: 3px; color: #8cc8ff; }
+    .tg-text-body blockquote { margin: 4px 0; padding: 5px 9px; border-left: 3px solid var(--tg-accent); background: var(--tg-quote-bg); border-radius: 3px 6px 6px 3px; }
+    .tg-text-body a { color: var(--tg-accent); text-decoration: none; }
+    .tg-meta-time { display: flex; justify-content: flex-end; align-items: center; gap: 5px; padding: 0 10px 6px; font-size: 10.5px; color: #6d869e; }
+    .tg-inline-kb { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
+    .tg-kb-row { display: grid; gap: 4px; }
+    .tg-kb-btn {
+      background: var(--tg-btn); color: #ffffff; text-decoration: none; font-size: 12px; font-weight: 600;
+      padding: 7px 8px; border-radius: 6px; text-align: center; display: flex; align-items: center; justify-content: center; gap: 4px;
+      position: relative; transition: background 0.12s; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .tg-kb-btn:hover { background: var(--tg-btn-hover); }
+    .tg-kb-btn::after { content: '↗'; position: absolute; top: 3px; right: 5px; font-size: 9px; opacity: 0.65; }
+
+    .provider-soon-row { display: flex; align-items: center; justify-content: space-between; padding: 7px 9px; background: var(--obs-bg-input); border: 1px dashed var(--obs-border-strong); border-radius: var(--radius-sm); }
+
+    details.obs-details { background: var(--obs-bg-panel); border: 1px solid var(--obs-border); border-radius: var(--radius-md); padding: 7px 10px; }
+    details.obs-details summary { cursor: pointer; font-size: 11.5px; font-weight: 600; color: var(--obs-text-muted); user-select: none; list-style: none; display: flex; align-items: center; justify-content: space-between; }
+    details.obs-details summary::-webkit-details-marker { display: none; }
+    details.obs-details summary::after { content: '▾'; font-size: 12px; }
+    details.obs-details[open] summary { margin-bottom: 8px; color: var(--obs-text); }
+    details.obs-details[open] summary::after { content: '▴'; }
+
+    .logs-list { display: flex; flex-direction: column; gap: 5px; max-height: 440px; overflow-y: auto; }
+    .log-item { background: var(--obs-bg-input); border-left: 3px solid #555c70; border-radius: 3px; padding: 5px 8px; font-size: 11.5px; display: flex; flex-direction: column; gap: 2px; }
+    .log-item.success { border-left-color: var(--obs-success); }
+    .log-item.warn { border-left-color: var(--obs-warn); }
+    .log-item.error { border-left-color: var(--obs-live); }
+    .log-item.info { border-left-color: #4a72e8; }
+    .log-meta { display: flex; justify-content: space-between; font-size: 10px; color: var(--obs-text-dim); text-transform: uppercase; font-weight: 600; }
+
+    .toast-stack { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 100; display: flex; flex-direction: column; gap: 6px; width: min(340px, calc(100vw - 20px)); pointer-events: none; }
+    .toast { background: #1a1d24; border: 1px solid var(--obs-border-strong); color: #ffffff; padding: 8px 11px; border-radius: var(--radius-md); font-size: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5); pointer-events: auto; }
+    .toast.ok { border-color: var(--obs-success); }
+    .toast.err { border-color: var(--obs-live); }
+
+    .standalone-note { font-size: 11px; line-height: 1.45; color: #cdd3e0; background: linear-gradient(180deg, rgba(40, 76, 184, 0.20), rgba(31, 34, 41, 0.9)); border: 1px solid rgba(77, 118, 237, 0.5); border-radius: var(--radius-md); padding: 8px 10px; }
+    .standalone-note b { color: #9db8ff; }
+    code { background: rgba(255, 255, 255, 0.08); padding: 1px 4px; border-radius: 3px; font-size: 10.5px; }
+  </style>
+</head>
+<body>
+  <div class="app-workspace">
+    <!-- MAIN OBS DOCK PANEL -->
+    <main class="dock-shell">
+      <header class="dock-header">
+        <div class="dock-brand-row">
+          <div class="brand-title">
+            <span id="brandLiveDot" class="brand-dot"></span>
+            <span id="brandTitleText">CHRDK AUTOPOST</span>
+          </div>
+          <button id="btnToggleDockWidth" class="btn btn-sm desktop-mode-toggle" title="Переключить вид узкой док-панели OBS (365px)">
+            📐 Вид дока OBS
+          </button>
+        </div>
+        <div class="header-pills">
+          <span id="pillObsStatus" class="status-pill">
+            <span class="dot"></span>
+            <span id="pillObsText">OBS: Ожидание</span>
+          </span>
+          <span id="pillTgStatus" class="status-pill">
+            <span class="dot"></span>
+            <span id="pillTgText">TG: Настройка</span>
+          </span>
+          <span class="status-pill soon" title="Архитектура заложена, скоро подключение">VK • Скоро</span>
+          <span class="status-pill soon" title="Архитектура заложена, скоро подключение">MAX • Скоро</span>
+        </div>
+      </header>
+
+      <nav class="dock-tabs">
+        <button class="tab-btn active" data-tab="live">🔴 Эфир</button>
+        <button class="tab-btn" data-tab="preset">🎨 Шаблон</button>
+        <button class="tab-btn" data-tab="settings">⚙️ Настройки</button>
+        <button class="tab-btn" data-tab="logs">📋 Логи</button>
+      </nav>
+
+      <section id="autopilotBanner" class="autopilot-banner">
+        <div class="banner-top">
+          <span id="bannerTitle">Статус автопостинга</span>
+          <span id="bannerTimer">10 с</span>
+        </div>
+        <div id="bannerProgressWrap" class="banner-progress-track">
+          <div id="bannerProgressBar" class="banner-progress-bar" style="width: 100%"></div>
+        </div>
+        <div id="bannerSubtext" class="hint-text"></div>
+        <div class="banner-actions">
+          <button id="btnBannerConfirm" class="btn btn-sm btn-live btn-grow">Отправить сразу</button>
+          <button id="btnBannerCancel" class="btn btn-sm btn-grow">Отменить</button>
+        </div>
+      </section>
+
+      <div class="dock-body">
+        <!-- ==================== TAB 1: ЭФИР ==================== -->
+        <section id="tab-live" class="tab-pane active">
+          <div id="quickSetupCard" class="obs-group" style="display: none; border-color: #3f67de; background: linear-gradient(180deg, rgba(40, 76, 184, 0.16), var(--obs-bg-panel));">
+            <div class="obs-group-header">
+              <span class="obs-group-title" style="color: #9db8ff;">👋 Быстрый старт (1 шаг)</span>
+              <button type="button" id="btnDismissQuickSetup" class="chip" title="Скрыть подсказку">Скрыть ✕</button>
+            </div>
+            <div class="hint-text" style="color: var(--obs-text);">
+              Создайте бота в <b>@BotFather</b> (<code>/newbot</code>), добавьте его в админы вашего ТГ-канала и вставьте данные ниже:
+            </div>
+            <div class="field">
+              <label for="inpQuickTgToken">Токен бота от @BotFather</label>
+              <input type="password" id="inpQuickTgToken" class="obs-input" placeholder="123456789:AAH..." autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="inpQuickTgChat">Ваш Telegram-канал (@username, t.me/... или -100...)</label>
+              <input type="text" id="inpQuickTgChat" class="obs-input" placeholder="@chrdk_stream" />
+            </div>
+            <details class="obs-details" style="padding: 5px 8px;">
+              <summary>🌐 Зеркало API (при блокировках ТГ)</summary>
+              <div class="field" style="margin-top: 6px;">
+                <input type="text" id="inpQuickTgApiBase" class="obs-input" placeholder="https://api.telegram.org" />
+              </div>
+            </details>
+            <button type="button" id="btnQuickConnectTg" class="btn btn-primary" style="width: 100%;">
+              ⚡ Подключить и проверить связь
+            </button>
+            <div id="quickSetupFeedback" class="hint-text"></div>
+          </div>
+
+          <div class="obs-group">
+            <div class="toggle-row">
+              <div class="toggle-info">
+                <span class="toggle-title">Автопост при старте стрима</span>
+                <span id="autopostStatusSub" class="toggle-sub">Ждёт нажатия «Запустить трансляцию» в OBS</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkAutopostMaster" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="obs-group">
+            <div class="obs-group-header">
+              <span class="obs-group-title">Параметры сегодняшнего эфира</span>
+              <button id="btnApplyPresetDefaults" class="btn btn-sm" title="Подставить дефолтное название и игру из выбранного пресета">
+                ↺ Из пресета
+              </button>
+            </div>
+
+            <div class="field">
+              <label for="selActivePreset">Пресет оформления</label>
+              <select id="selActivePreset" class="obs-select"></select>
+            </div>
+
+            <div class="field">
+              <label for="inpStreamTitle">
+                <span>Название стрима</span>
+                <span id="saveIndicator" class="hint-text">Сохранено ✓</span>
+              </label>
+              <input
+                type="text"
+                id="inpStreamTitle"
+                class="obs-input"
+                placeholder="Например: Вечерний подруб! Апаем ранг и общаемся"
+              />
+            </div>
+
+            <div class="field">
+              <label for="inpStreamCategory">Игра / Категория</label>
+              <input
+                type="text"
+                id="inpStreamCategory"
+                class="obs-input"
+                placeholder="Например: CS2 / Just Chatting"
+              />
+            </div>
+          </div>
+
+          <div class="obs-group">
+            <div class="obs-group-header">
+              <span class="obs-group-title">Ручное управление</span>
+              <span id="cooldownBadge" class="hint-text"></span>
+            </div>
+
+            <div class="btn-row">
+              <button id="btnPublishNow" class="btn btn-primary btn-grow">
+                📤 Опубликовать сейчас
+              </button>
+              <button id="btnPublishTest" class="btn" title="Отправить проверочный пост (без закрепа и без включения кулдауна)">
+                🧪 Тест
+              </button>
+            </div>
+
+            <div id="activeSessionBox" style="display: none; padding-top: 4px; border-top: 1px solid var(--obs-border);">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px;">
+                <span id="activeSessionLabel" class="hint-text" style="color: #7ee787;">📌 Пост активен в канале</span>
+              </div>
+              <button id="btnEndPostNow" class="btn btn-sm" style="width: 100%;">
+                🏁 Завершить / обновить пост в канале сейчас
+              </button>
+            </div>
+          </div>
+
+          <details class="obs-details">
+            <summary>🧪 Симулятор OBS (проверка автоматики без запуска стрима)</summary>
+            <p class="hint-text" style="margin-bottom: 7px;">
+              Проверьте, как срабатывает 10-секундный таймер от миссклика, защита от реконнекта и авто-завершение поста:
+            </p>
+            <div class="btn-row">
+              <button id="btnSimStart" class="btn btn-sm btn-live btn-grow">▶ Симулировать старт</button>
+              <button id="btnSimStop" class="btn btn-sm btn-grow">■ Симулировать стоп</button>
+            </div>
+          </details>
+
+          <div class="obs-group inline-mobile-preview">
+            <div class="obs-group-header">
+              <span class="obs-group-title">Предпросмотр поста в Telegram</span>
+              <div class="chip-bar">
+                <button class="chip preview-mode-btn active" data-mode="start">Старт</button>
+                <button class="chip preview-mode-btn" data-mode="end">Финал</button>
+              </div>
+            </div>
+            <div id="mobilePreviewMount"></div>
+          </div>
+        </section>
+
+        <!-- ==================== TAB 2: ШАБЛОН ==================== -->
+        <section id="tab-preset" class="tab-pane">
+          <div class="obs-group">
+            <div class="obs-group-header">
+              <span class="obs-group-title">Управление пресетом</span>
+              <div class="btn-row">
+                <button id="btnDuplicatePreset" class="btn btn-sm" title="Создать копию пресета">+ Копия</button>
+                <button id="btnDeletePreset" class="btn btn-sm" title="Удалить текущий пресет">🗑</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="inpPresetName">Название пресета</label>
+              <input type="text" id="inpPresetName" class="obs-input" />
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label for="inpPresetDefTitle">Дефолтный заголовок</label>
+                <input type="text" id="inpPresetDefTitle" class="obs-input" />
+              </div>
+              <div class="field">
+                <label for="inpPresetDefCat">Дефолтная игра/тема</label>
+                <input type="text" id="inpPresetDefCat" class="obs-input" />
+              </div>
+            </div>
+          </div>
+
+          <div class="obs-group">
+            <div class="obs-group-header">
+              <span class="obs-group-title">Обложка / Медиа в посте</span>
+            </div>
+
+            <div class="media-mode-grid" id="mediaModeGrid">
+              <div class="media-card selected" data-media-mode="auto_card">
+                <span class="media-card-title">🎨 Авто-обложка</span>
+                <span class="media-card-desc">Генерация HD-карточки с названием</span>
+              </div>
+              <div class="media-card" data-media-mode="custom_media">
+                <span class="media-card-title">🎞 Свой баннер / GIF</span>
+                <span class="media-card-desc">Готовая картинка, GIF или MP4</span>
+              </div>
+              <div class="media-card" data-media-mode="obs_screenshot">
+                <span class="media-card-title">📸 Скрин из OBS</span>
+                <span class="media-card-desc">Живой кадр выбранной сцены</span>
+              </div>
+              <div class="media-card" data-media-mode="none">
+                <span class="media-card-title">📝 Только текст</span>
+                <span class="media-card-desc">Лаконичный пост с кнопками</span>
+              </div>
+            </div>
+
+            <div id="subMediaAutoCard" style="display: flex; flex-direction: column; gap: 7px; padding-top: 4px;">
+              <div class="field-row">
+                <div class="field">
+                  <label for="selCardTheme">Стиль карточки</label>
+                  <select id="selCardTheme" class="obs-select">
+                    <option value="chrdk_dark">CHRDK Studio Dark</option>
+                    <option value="cyber_violet">Cyber Violet (Twitch)</option>
+                    <option value="minimal_ember">Minimal Ember (Action)</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="inpCardBadge">Плашка эфира</label>
+                  <input type="text" id="inpCardBadge" class="obs-input" placeholder="В ЭФИРЕ" />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="inpCardFooter">Нижняя подпись на карточке</label>
+                <input type="text" id="inpCardFooter" class="obs-input" placeholder="TWITCH • YOUTUBE • VK VIDEO LIVE" />
+              </div>
+
+              <div class="field">
+                <label for="selCardBgFile">
+                  <span>Свой фон под текст карточки (необязательно)</span>
+                </label>
+                <div class="btn-row">
+                  <select id="selCardBgFile" class="obs-select" style="flex: 1;">
+                    <option value="">— Фирменный градиент темы —</option>
+                  </select>
+                  <label class="btn btn-sm" style="cursor: pointer;">
+                    📁 Загрузить
+                    <input type="file" id="fileUploadCardBg" accept=".png,.jpg,.jpeg" hidden />
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div id="subMediaCustom" style="display: none; flex-direction: column; gap: 7px; padding-top: 4px;">
+              <div class="field">
+                <label for="selCustomMediaFile">Выбрать загруженный файл (JPG, PNG, GIF, MP4)</label>
+                <div class="btn-row">
+                  <select id="selCustomMediaFile" class="obs-select" style="flex: 1;">
+                    <option value="">— Файл не выбран —</option>
+                  </select>
+                  <label class="btn btn-sm btn-primary" style="cursor: pointer;">
+                    ⬆ Загрузить
+                    <input type="file" id="fileUploadCustomMedia" accept=".png,.jpg,.jpeg,.webp,.gif,.mp4,.mov,.webm" hidden />
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div id="subMediaObsShot" style="display: none; flex-direction: column; gap: 7px; padding-top: 4px;">
+              <div class="field">
+                <label for="inpObsSceneName">Сцена OBS (пусто = текущая активная сцена)</label>
+                <input type="text" id="inpObsSceneName" class="obs-input" list="obsScenesDatalist" placeholder="Авто: активная сцена эфира" />
+                <datalist id="obsScenesDatalist"></datalist>
+              </div>
+            </div>
+
+            <div id="subMediaNone" style="display: none; padding-top: 4px;">
+              <div class="toggle-row">
+                <div class="toggle-info">
+                  <span class="toggle-title">Скрыть превью ссылок в тексте</span>
+                  <span class="toggle-sub">Чтобы Telegram не цеплял лишнюю карточку сайта</span>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="chkDisableWebPreview" checked />
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="obs-group">
+            <div class="obs-group-header">
+              <span class="obs-group-title">Текст анонса (Telegram HTML)</span>
+              <span id="charCountLabel" class="hint-text">0 / 1024</span>
+            </div>
+
+            <div class="chip-bar">
+              <button type="button" class="chip" data-insert-token="{streamer}">+ {streamer}</button>
+              <button type="button" class="chip" data-insert-token="{title}">+ {title}</button>
+              <button type="button" class="chip" data-insert-token="{category}">+ {category}</button>
+              <button type="button" class="chip" data-insert-token="{time}">+ {time}</button>
+              <button type="button" class="chip" data-wrap-tag="b"><b>B</b></button>
+              <button type="button" class="chip" data-wrap-tag="i"><i>I</i></button>
+              <button type="button" class="chip" data-wrap-tag="code">Code</button>
+              <button type="button" class="chip" data-wrap-tag="blockquote">Цитата</button>
+            </div>
+
+            <textarea id="txtTemplateHtml" class="obs-textarea" rows="5"></textarea>
+
+            <details class="obs-details" style="padding: 6px 8px;">
+              <summary>🏁 Шаблон текста при завершении стрима</summary>
+              <textarea id="txtEndTemplateHtml" class="obs-textarea" rows="4" style="margin-top: 6px;"></textarea>
+              <span class="hint-text">Используется, если в настройках выбрано «Менять текст поста после окончания эфира».</span>
+            </details>
+          </div>
+
+          <div class="obs-group">
+            <div class="obs-group-header">
+              <span class="obs-group-title">Инлайн-кнопки под постом</span>
+              <button type="button" id="btnAddInlineButton" class="btn btn-sm">+ Кнопка</button>
+            </div>
+            <div id="buttonsEditorList" class="buttons-editor-list"></div>
+          </div>
+
+          <button id="btnSavePreset" class="btn btn-primary" style="width: 100%;">
+            💾 Сохранить изменения пресета
+          </button>
+        </section>
+
+        <!-- ==================== TAB 3: НАСТРОЙКИ ==================== -->
+        <section id="tab-settings" class="tab-pane">
+          <div class="obs-group">
+            <div class="obs-group-header">
+              <span class="obs-group-title">Профиль стримера</span>
+            </div>
+            <div class="field">
+              <label for="inpStreamerName">Никнейм / Название канала ({streamer})</label>
+              <input type="text" id="inpStreamerName" class="obs-input" placeholder="CHRDK" />
+            </div>
+          </div>
+
+          <div class="obs-group">
+            <div class="obs-group-header">
+              <span class="obs-group-title">Telegram Bot API</span>
+              <label class="switch">
+                <input type="checkbox" id="chkTgEnabled" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="field">
+              <label for="inpTgBotToken">
+                <span>Токен бота (@BotFather)</span>
+                <button type="button" id="btnToggleTokenVis" class="chip">Показать</button>
+              </label>
+              <input type="password" id="inpTgBotToken" class="obs-input" placeholder="123456789:AAH..." autocomplete="off" />
+            </div>
+
+            <div class="field">
+              <label for="inpTgChatId">Канал или чат (@username, t.me/... или -100...)</label>
+              <input type="text" id="inpTgChatId" class="obs-input" placeholder="@chrdk_stream или -1001234567890" />
+              <span class="hint-text">Добавьте вашего бота в администраторы канала с правом публикации и закрепления сообщений.</span>
+            </div>
+
+            <div class="field">
+              <label for="inpTgTestChatId">Тестовый чат ID (необязательно, для кнопки «Тест»)</label>
+              <input type="text" id="inpTgTestChatId" class="obs-input" placeholder="Пусто = отправлять тест в основной канал" />
+            </div>
+
+            <details class="obs-details" style="padding: 6px 8px;">
+              <summary>🌐 Зеркало API (при блокировках ТГ)</summary>
+              <div style="display: flex; flex-direction: column; gap: 6px; margin-top: 6px;">
+                <div class="field">
+                  <label for="inpTgApiBase">URL зеркала Telegram Bot API</label>
+                  <input type="text" id="inpTgApiBase" class="obs-input" placeholder="https://api.telegram.org" />
+                  <span class="hint-text">Если Telegram заблокирован — укажите свой шлюз/зеркало (CORS-enabled). SOCKS/HTTP-прокси в браузере недоступны, поэтому используйте зеркало API.</span>
+                </div>
+              </div>
+            </details>
+
+            <div class="btn-row">
+              <button type="button" id="btnTestTelegram" class="btn btn-grow">🔌 Проверить связь</button>
+              <button type="button" id="btnSaveProviders" class="btn btn-primary btn-grow">💾 Сохранить ТГ</button>
+            </div>
+            <div id="tgTestResult" class="hint-text"></div>
+          </div>
+
+          <div class="obs-group">
+            <div class="obs-group-header">
+              <span class="obs-group-title">Мультипостинг (Задел архитектуры)</span>
+            </div>
+            <div class="provider-soon-row">
+              <div>
+                <div style="font-weight: 700; font-size: 12px;">🔵 ВКонтакте (Сообщество / Стена)</div>
+                <div class="hint-text">Модуль VkProvider готов к подключению API</div>
+              </div>
+              <span class="status-pill soon">Скоро</span>
+            </div>
+            <div class="provider-soon-row">
+              <div>
+                <div style="font-weight: 700; font-size: 12px;">🟣 Мессенджер MAX (Bot API)</div>
+                <div class="hint-text">Модуль MaxProvider готов к подключению API</div>
+              </div>
+              <span class="status-pill soon">Скоро</span>
+            </div>
+          </div>
+
+          <div class="obs-group">
+            <div class="obs-group-header">
+              <span class="obs-group-title">Связь с OBS Studio (WebSocket v5)</span>
+              <label class="switch">
+                <input type="checkbox" id="chkObsEnabled" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <p class="hint-text">
+              В OBS откройте: <b>Сервис → Настройки сервера WebSocket</b> и включите сервер (порт по умолчанию 4455).
+            </p>
+            <div class="field-row">
+              <div class="field">
+                <label for="inpObsHost">Хост</label>
+                <input type="text" id="inpObsHost" class="obs-input" value="127.0.0.1" />
+              </div>
+              <div class="field">
+                <label for="inpObsPort">Порт</label>
+                <input type="number" id="inpObsPort" class="obs-input" value="4455" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="inpObsPassword">Пароль сервера OBS WebSocket (если включён)</label>
+              <input type="password" id="inpObsPassword" class="obs-input" placeholder="Оставьте пустым, если без пароля" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="selObsProto">Протокол (wss только если включён TLS в OBS)</label>
+              <select id="selObsProto" class="obs-select">
+                <option value="ws">ws:// (обычный, по умолчанию)</option>
+                <option value="wss">wss:// (защищённый TLS)</option>
+              </select>
+            </div>
+            <button type="button" id="btnSaveObs" class="btn">🔄 Сохранить и переподключить OBS</button>
+          </div>
+
+          <div class="obs-group">
+            <div class="obs-group-header">
+              <span class="obs-group-title">Умная автоматика и финал стрима</span>
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label for="inpStartDelay">Задержка старта (сек)</label>
+                <input type="number" id="inpStartDelay" class="obs-input" min="0" max="120" />
+                <span class="hint-text">Защита от миссклика</span>
+              </div>
+              <div class="field">
+                <label for="inpCooldownMin">Анти-спам кулдаун (мин)</label>
+                <input type="number" id="inpCooldownMin" class="obs-input" min="0" max="1440" />
+                <span class="hint-text">Защита от реконнектов</span>
+              </div>
+            </div>
+
+            <div class="toggle-row">
+              <div class="toggle-info">
+                <span class="toggle-title">Закреплять анонс в канале</span>
+                <span class="toggle-sub">Автоматический pinChatMessage при старте</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkPinMessage" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="toggle-row">
+              <div class="toggle-info">
+                <span class="toggle-title">Тихий закреп (без лишнего звука)</span>
+                <span class="toggle-sub">Чтобы не дублировать пуш от самого поста</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkSilentPin" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="field">
+              <label for="selOnStreamEnd">Действие после окончания стрима в OBS</label>
+              <select id="selOnStreamEnd" class="obs-select">
+                <option value="edit">✏️ Изменить текст поста на «Стрим завершён»</option>
+                <option value="delete">🗑 Удалить пост-анонс из канала</option>
+                <option value="none">⏸ Ничего не менять в тексте</option>
+              </select>
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label for="inpEndDelay">Пауза перед финалом (сек)</label>
+                <input type="number" id="inpEndDelay" class="obs-input" min="0" max="1800" />
+                <span class="hint-text">На случай вылета OBS</span>
+              </div>
+              <div class="field" style="justify-content: flex-end;">
+                <button type="button" id="btnResetCooldown" class="btn btn-sm" style="height: 30px;">
+                  ↺ Сбросить кулдаун
+                </button>
+                <span class="hint-text">Разрешить новый пост</span>
+              </div>
+            </div>
+
+            <div class="toggle-row">
+              <div class="toggle-info">
+                <span class="toggle-title">Откреплять пост после конца стрима</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkUnpinOnEnd" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="toggle-row">
+              <div class="toggle-info">
+                <span class="toggle-title">Оставлять кнопки под завершённым постом</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="chkKeepButtonsOnEnd" checked />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <button type="button" id="btnSaveAutomation" class="btn btn-primary">💾 Сохранить правила автоматики</button>
+          </div>
+
+          <div class="obs-group">
+            <div class="obs-group-header">
+              <span class="obs-group-title">Сброс автономного дока</span>
+            </div>
+            <p class="hint-text">Все настройки, пресеты и загруженные файлы хранятся в браузере OBS (IndexedDB).</p>
+            <button type="button" id="btnResetAll" class="btn btn-sm">🗑 Сбросить всё и вернуть дефолт</button>
+          </div>
+        </section>
+
+        <!-- ==================== TAB 4: ЛОГИ ==================== -->
+        <section id="tab-logs" class="tab-pane">
+          <div class="obs-group">
+            <div class="obs-group-header">
+              <span class="obs-group-title">Журнал событий</span>
+              <button type="button" id="btnClearLogs" class="btn btn-sm">Очистить</button>
+            </div>
+            <div id="logsContainer" class="logs-list"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <aside class="desktop-preview-aside">
+      <div class="obs-group">
+        <div class="obs-group-header">
+          <span class="obs-group-title">Живое превью в Telegram</span>
+          <div class="chip-bar">
+            <button class="chip preview-mode-btn active" data-mode="start">🔴 Пост старта</button>
+            <button class="chip preview-mode-btn" data-mode="end">🏁 После эфира</button>
+          </div>
+        </div>
+        <div id="desktopPreviewMount"></div>
+      </div>
+
+      <div class="obs-group">
+        <div class="obs-group-header">
+          <span class="obs-group-title">Встраивание в OBS Studio (без .exe!)</span>
+          <button type="button" id="btnCopyDockUrl" class="btn btn-sm">📋 Копировать ссылку</button>
+        </div>
+        <div class="hint-text" style="color: var(--obs-text); line-height: 1.55;">
+          <b>🅰️ GitHub Pages (без скачивания, ~5 секунд):</b><br />
+          Скопируйте ссылку <code>https://cherdakmd.github.io/CHRDK_AUTOPOST_TG_STREAM/</code> и вставьте её в OBS:
+          <b>Док-панели → Пользовательские док-панели браузера</b>. OBS сам откроет её при каждом запуске — никаких серверов!<br /><br />
+          <b>🅱️ Офлайн-файл (100% без интернета, без исполняемых файлов):</b><br />
+          Скачайте <code>CHRDK_OBS_Dock.html</code> (это обычный HTML, ~100 КБ) и вставьте путь к нему (или <code>file://…</code>) в те же
+          <b>Пользовательские док-панели браузера</b>. Никаких <code>.exe</code> — чистый веб-документ, антивирусы молчат.
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <div id="toastStack" class="toast-stack"></div>
+
+  <script>
+  /* ============================================================================
+     CHRDK AUTOPOST — автономный OBS Studio Browser Dock (100% client-side)
+     Никаких серверов / .exe / node.js. Всё работает внутри веб-документа OBS:
+       • OBS WebSocket v5 напрямую через браузерный WebSocket
+       • Telegram Bot API напрямую через fetch (CORS-enabled)
+       • Генерация HD-карточек 1280×720 на HTML5 Canvas
+       • Хранение пресетов/картинок в IndexedDB браузера OBS
+       • Таймеры, анти-спам и финализация поста — в чистом JS
+  ============================================================================ */
+  (function () {
+    'use strict';
+
+    // ----------------------------- Utilities -----------------------------
+    function $(id) { return document.getElementById(id); }
+
+    function escapeHtml(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function formatDuration(sec) {
+      const s = Math.max(0, Math.floor(sec || 0));
+      const hh = String(Math.floor(s / 3600)).padStart(2, '0');
+      const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+      const ss = String(s % 60).padStart(2, '0');
+      return hh !== '00' ? (hh + ':' + mm + ':' + ss) : (mm + ':' + ss);
+    }
+
+    function uid(prefix) {
+      return (prefix || 'id') + '_' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
+    }
+
+    function clampInt(v, lo, hi, dflt) {
+      const n = Math.round(Number(v));
+      if (!Number.isFinite(n)) return dflt;
+      return Math.max(lo, Math.min(hi, n));
+    }
+
+    function showToast(msg, kind) {
+      kind = kind || 'ok';
+      const stack = $('toastStack');
+      if (!stack) return;
+      const el = document.createElement('div');
+      el.className = 'toast ' + kind;
+      el.textContent = msg;
+      stack.appendChild(el);
+      setTimeout(function () {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s';
+        setTimeout(function () { el.remove(); }, 280);
+      }, 3200);
+    }
+
+    // ----------------------------- SHA-256 (OBS auth) -----------------------------
+    async function sha256Bytes(str) {
+      const enc = new TextEncoder();
+      return await crypto.subtle.digest('SHA-256', enc.encode(str));
+    }
+    function bytesToB64(buf) {
+      let bin = '';
+      const bytes = new Uint8Array(buf);
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    }
+    async function obsAuth(salt, challenge, password) {
+      const step1 = await sha256Bytes(password + salt);
+      const secret = bytesToB64(step1);
+      const step2 = await sha256Bytes(secret + challenge);
+      return bytesToB64(step2);
+    }
+
+    // ----------------------------- IndexedDB -----------------------------
+    const DB_NAME = 'CHRDK_OBS_Dock';
+    const DB_VER = 1;
+    let _dbPromise = null;
+    function openDB() {
+      if (_dbPromise) return _dbPromise;
+      _dbPromise = new Promise(function (resolve, reject) {
+        const req = indexedDB.open(DB_NAME, DB_VER);
+        req.onupgradeneeded = function () {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('kv')) db.createObjectStore('kv', { keyPath: 'id' });
+          if (!db.objectStoreNames.contains('files')) db.createObjectStore('files', { keyPath: 'filename' });
+        };
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { reject(req.error); };
+      });
+      return _dbPromise;
+    }
+    async function idbGet(store, key) {
+      const db = await openDB();
+      return new Promise(function (resolve, reject) {
+        const tx = db.transaction(store, 'readonly');
+        const rq = tx.objectStore(store).get(key);
+        rq.onsuccess = function () { resolve(rq.result); };
+        rq.onerror = function () { reject(rq.error); };
+      });
+    }
+    async function idbPut(store, value) {
+      const db = await openDB();
+      return new Promise(function (resolve, reject) {
+        const tx = db.transaction(store, 'readwrite');
+        tx.objectStore(store).put(value);
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { reject(tx.error); };
+      });
+    }
+    async function idbDelete(store, key) {
+      const db = await openDB();
+      return new Promise(function (resolve, reject) {
+        const tx = db.transaction(store, 'readwrite');
+        tx.objectStore(store).delete(key);
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { reject(tx.error); };
+      });
+    }
+    async function idbAll(store) {
+      const db = await openDB();
+      return new Promise(function (resolve, reject) {
+        const tx = db.transaction(store, 'readonly');
+        const rq = tx.objectStore(store).getAll();
+        rq.onsuccess = function () { resolve(rq.result || []); };
+        rq.onerror = function () { reject(rq.error); };
+      });
+    }
+
+    // ----------------------------- Defaults -----------------------------
+    function createDefaultButtons() {
+      return [
+        { id: 'btn_twitch', enabled: true, label: '🟣 Twitch', url: 'https://www.twitch.tv/dedworkshop', width: 'half' },
+        { id: 'btn_youtube', enabled: true, label: '🔴 YouTube', url: 'https://www.youtube.com/@CHRDK_STREAM', width: 'half' },
+        { id: 'btn_vkvideo', enabled: true, label: '🔵 VK Видео Live', url: 'https://live.vkvideo.ru/dedworkshop', width: 'half' },
+        { id: 'btn_donate', enabled: true, label: '💸 Поддержать', url: 'https://www.donationalerts.com/r/dedworkshop', width: 'half' }
+      ];
+    }
+
+    function createDefaultPresets() {
+      return [
+        {
+          id: 'preset_main', name: '🔥 Основной эфир',
+          defaultTitle: 'Вечерний подруб! Залетайте пообщаться и почиллить',
+          defaultCategory: 'Just Chatting / Игры',
+          templateHtml: '🔴 <b>{streamer} — СТРИМ ЗАПУЩЕН!</b>\n\n<blockquote>🎬 <b>{title}</b>\n🎮 Категория: <code>{category}</code></blockquote>\n\nЗалетайте в чат, всех жду на эфире! 👇',
+          endTemplateHtml: '🏁 <b>{streamer} — СТРИМ ЗАВЕРШЁН!</b>\n\n<blockquote>🎬 {title}\n🎮 Категория: <code>{category}</code></blockquote>\n\nСпасибо каждому, кто был на стриме и поддерживал! До скорой встречи ❤️',
+          mediaMode: 'auto_card', customMediaFile: '', obsSceneName: '',
+          autoCard: { theme: 'chrdk_dark', badgeText: 'В ЭФИРЕ', subtitleFooter: 'TWITCH  •  YOUTUBE  •  VK VIDEO LIVE', customBgFile: '', dimOpacity: 0.65 },
+          disableWebPreview: true, buttons: createDefaultButtons()
+        },
+        {
+          id: 'preset_gaming', name: '🎮 Игровой подруб',
+          defaultTitle: 'Плотная катка без тильта! Залетай на огонек',
+          defaultCategory: 'Gaming / Экшен',
+          templateHtml: '⚡ <b>{streamer} ВРЫВАЕТСЯ В ЭФИР!</b>\n\n<blockquote>🎯 <b>{title}</b>\n🕹 Играем: <code>{category}</code></blockquote>\n\nЖми на удобную площадку ниже и го в чат 👇',
+          endTemplateHtml: '🏁 <b>ИГРОВОЙ ЭФИР ОКОНЧЕН!</b>\n\n<blockquote>🕹 Были в: <code>{category}</code>\n💬 {title}</blockquote>\n\nВсем респект за компанию на катке! 👊',
+          mediaMode: 'auto_card', customMediaFile: '', obsSceneName: '',
+          autoCard: { theme: 'minimal_ember', badgeText: 'LIVE STREAM', subtitleFooter: 'CHRDK GAMING  •  ПРЯМОЙ ЭФИР', customBgFile: '', dimOpacity: 0.65 },
+          disableWebPreview: true, buttons: createDefaultButtons()
+        },
+        {
+          id: 'preset_chill', name: '🌙 Ночной разговорный',
+          defaultTitle: 'Ламповый ночной стрим: общаемся, смотрим разное',
+          defaultCategory: 'Just Chatting',
+          templateHtml: '🌙 <b>НОЧНОЙ ПОДРУБ НА КАНАЛЕ {streamer}!</b>\n\n<blockquote>💬 <b>{title}</b>\n✨ Формат: <code>{category}</code></blockquote>\n\nНаливайте чай и залетайте на стрим 👇',
+          endTemplateHtml: '🌙 <b>НОЧНОЙ ЭФИР ЗАВЕРШЁН</b>\n\nСпасибо за душевную атмосферу сегодня! Всем доброй ночи ✨',
+          mediaMode: 'auto_card', customMediaFile: '', obsSceneName: '',
+          autoCard: { theme: 'cyber_violet', badgeText: 'В ЭФИРЕ', subtitleFooter: 'CHRDK  •  LATE NIGHT STREAM', customBgFile: '', dimOpacity: 0.65 },
+          disableWebPreview: true, buttons: createDefaultButtons()
+        }
+      ];
+    }
+
+    function createDefaultConfig() {
+      const presets = createDefaultPresets();
+      const first = presets[0];
+      return {
+        version: 1,
+        stream: { streamerName: 'CHRDK', title: first.defaultTitle, category: first.defaultCategory, activePresetId: first.id },
+        obs: { enabled: true, host: '127.0.0.1', port: 4455, password: '', secure: false },
+        automation: {
+          autopostEnabled: true, startDelaySeconds: 10, cooldownMinutes: 180,
+          pinMessage: true, silentPin: true, unpinOnEnd: true,
+          onStreamEnd: 'edit', endDelaySeconds: 120, keepButtonsOnEnd: true
+        },
+        providers: {
+          telegram: { enabled: true, botToken: '', chatId: '', testChatId: '', apiBaseUrl: 'https://api.telegram.org', proxyUrl: '' },
+          vk: { enabled: false, accessToken: '', groupId: '' },
+          max: { enabled: false, botToken: '', chatId: '' }
+        },
+        presets: presets
+      };
+    }
+
+    function createDefaultRuntime() {
+      return { lastAutopostAt: null, activeSession: null, logs: [] };
+    }
+
+    function deepDefaults(config) {
+      const d = createDefaultConfig();
+      if (!config) return d;
+      const merged = {
+        version: 1,
+        stream: Object.assign({}, d.stream, config.stream || {}),
+        obs: Object.assign({}, d.obs, config.obs || {}),
+        automation: Object.assign({}, d.automation, config.automation || {}),
+        providers: {
+          telegram: Object.assign({}, d.providers.telegram, (config.providers || {}).telegram || {}),
+          vk: Object.assign({}, d.providers.vk, (config.providers || {}).vk || {}),
+          max: Object.assign({}, d.providers.max, (config.providers || {}).max || {})
+        },
+        presets: Array.isArray(config.presets) && config.presets.length > 0
+          ? config.presets.map(function (p) {
+              return Object.assign({}, d.presets[0], p, {
+                autoCard: Object.assign({}, d.presets[0].autoCard, p.autoCard || {}),
+                buttons: Array.isArray(p.buttons) ? p.buttons : createDefaultButtons()
+              });
+            })
+          : d.presets
+      };
+      if (!merged.presets.some(function (p) { return p.id === merged.stream.activePresetId; })) {
+        merged.stream.activePresetId = merged.presets[0].id;
+      }
+      return merged;
+    }
+
+    // ----------------------------- App State -----------------------------
+    const App = {
+      config: null,
+      runtime: null,
+      obs: { connected: false, connecting: false, streaming: false, simulated: false, currentScene: '', availableScenes: [], streamDurationSec: 0, obsVersion: '', lastError: null },
+      autopilot: { phase: 'idle', countdownRemainingSec: 0, countdownTotalSec: 0, cooldownRemainingMin: 0, lastAutopostAt: null, activeSession: null, canForcePostAfterSkip: false },
+      fileRecords: [],
+      presetDraft: null,
+      presetDirty: false,
+      activeTab: 'live',
+      previewMode: 'start',
+      quickSetupDismissed: false,
+      cardPreviewUrl: '',
+      cardDebounceTimer: null,
+      streamSaveTimer: null,
+      obsClient: null,
+      _previewUrls: []
+    };
+
+    function persistConfig() {
+      try { idbPut('kv', { id: 'config', value: App.config }); } catch (e) {}
+    }
+    function persistRuntime() {
+      try { idbPut('kv', { id: 'runtime', value: App.runtime }); } catch (e) {}
+    }
+
+    // ----------------------------- OBS WebSocket v5 Client -----------------------------
+    function ObsClient() {
+      this.ws = null;
+      this.connected = false;
+      this.connecting = false;
+      this.destroyed = false;
+      this.reqId = 0;
+      this.pending = {};
+      this.settings = null;
+      this.onStatus = function () {};
+      this.onLog = function () {};
+      this.onStreamStarted = function () {};
+      this.onStreamStopped = function () {};
+    }
+    ObsClient.prototype._emitStatus = function () { this.onStatus(); };
+
+    ObsClient.prototype.connect = function (settings) {
+      this.settings = Object.assign({}, settings);
+      this.destroyed = false;
+      return this._connectNow();
+    };
+    ObsClient.prototype._scheduleReconnect = function () {
+      const self = this;
+      if (this.destroyed || !this.settings || !this.settings.enabled || this._reconnectTimer) return;
+      this._reconnectTimer = setTimeout(function () {
+        self._reconnectTimer = null;
+        self._connectNow();
+      }, 5000);
+    };
+    ObsClient.prototype._connectNow = function () {
+      const self = this;
+      if (!this.settings || !this.settings.enabled || this.connecting || this.connected) return Promise.resolve(false);
+      this.connecting = true;
+      this._emitStatus();
+      const proto = this.settings.secure ? 'wss' : 'ws';
+      const host = this.settings.host || '127.0.0.1';
+      const port = this.settings.port || 4455;
+      const url = proto + '://' + host + ':' + port;
+
+      let ws;
+      try { ws = new WebSocket(url); }
+      catch (e) {
+        this.connecting = false;
+        this.onLog('warn', 'obs', 'Не удалось открыть WebSocket: ' + (e && e.message ? e.message : e));
+        this._emitStatus();
+        this._scheduleReconnect();
+        return Promise.resolve(false);
+      }
+      this.ws = ws;
+
+      return new Promise(function (resolve) {
+        let resolved = false;
+        const done = function (val) { if (!resolved) { resolved = true; resolve(val); } };
+
+        ws.onopen = function () { /* wait for Hello */ };
+        ws.onerror = function () { /* handled in onclose */ };
+        ws.onclose = function () {
+          const wasConnected = self.connected;
+          self.connected = false;
+          self.connecting = false;
+          if (wasConnected) {
+            self.onLog('warn', 'obs', 'Соединение с OBS Studio потеряно. Переподключение в фоне...');
+          } else if (self.settings && self.settings.enabled && !self.destroyed) {
+            self.onLog('info', 'obs', 'Ожидание OBS WebSocket (' + url + '). Убедитесь, что в OBS включён Сервис → Настройки сервера WebSocket.');
+          }
+          self._emitStatus();
+          self._scheduleReconnect();
+        };
+        ws.onmessage = function (ev) {
+          let msg;
+          try { msg = JSON.parse(ev.data); } catch (e) { return; }
+          const op = msg.op;
+          const d = msg.d || {};
+          if (op === 0) {
+            // Hello
+            self._handleHello(ws, d);
+          } else if (op === 2) {
+            // Identified
+            self.connected = true;
+            self.connecting = false;
+            self._emitStatus();
+            self._afterIdentified();
+            done(true);
+          } else if (op === 5) {
+            self._handleEvent(d);
+          } else if (op === 7) {
+            const rid = d.requestId;
+            const p = self.pending[rid];
+            if (p) {
+              delete self.pending[rid];
+              if (d.requestStatus && d.requestStatus.result) p.res(d.responseData || {});
+              else p.rej(new Error((d.requestStatus && d.requestStatus.comment) || ('Ошибка OBS: ' + (d.requestType || ''))));
+            }
+          }
+        };
+      });
+    };
+    ObsClient.prototype._handleHello = async function (ws, d) {
+      const self = this;
+      const auth = d.authentication;
+      let authStr = null;
+      if (auth && auth.challenge && auth.salt) {
+        try {
+          authStr = await obsAuth(auth.salt, auth.challenge, this.settings.password || '');
+        } catch (e) {
+          this.onLog('error', 'obs', 'Не удалось вычислить хеш авторизации OBS (нужен защищённый контекст).');
+        }
+      }
+      const identify = {
+        op: 1,
+        d: {
+          rpcVersion: 1,
+          eventSubscriptions: 0x7FFFFFFF,
+          authentication: authStr || undefined
+        }
+      };
+      try { ws.send(JSON.stringify(identify)); }
+      catch (e) {
+        this.connected = false; this.connecting = false; this._emitStatus();
+      }
+    };
+    ObsClient.prototype._afterIdentified = async function () {
+      const self = this;
+      try {
+        const ver = await this.call('GetVersion');
+        this.onLog('success', 'obs', 'Подключено к OBS Studio ' + (ver.obsVersion || '') + ' (WebSocket v' + (ver.rpcVersion || '?') + ')');
+      } catch (e) {}
+      try {
+        const scenes = await this.call('GetSceneList');
+        this.obsScenes = Array.isArray(scenes.scenes) ? scenes.scenes.map(function (s) { return String(s.sceneName || ''); }).filter(Boolean) : [];
+        this.currentScene = scenes.currentProgramSceneName || '';
+      } catch (e) {}
+      try {
+        const st = await this.call('GetStreamStatus');
+        this.streaming = Boolean(st.outputActive);
+        this.streamDurationSec = Math.floor(Number(st.outputDuration || 0) / 1000);
+        if (this.streaming) {
+          this.onLog('info', 'obs', 'Подключено к OBS Studio (эфир уже идёт — автопост не дублируется, доступна ручная отправка).');
+        }
+      } catch (e) {}
+      this.onStatus();
+    };
+    ObsClient.prototype._handleEvent = function (d) {
+      const type = d.eventType;
+      const data = d.eventData || {};
+      if (type === 'CurrentProgramSceneChanged') {
+        this.currentScene = data.sceneName || '';
+        this.onStatus();
+      } else if (type === 'SceneListChanged') {
+        if (Array.isArray(data.scenes)) {
+          this.obsScenes = data.scenes.map(function (s) { return String(s.sceneName || ''); }).filter(Boolean);
+          this.onStatus();
+        }
+      } else if (type === 'StreamStateChanged') {
+        const state = String(data.outputState || '');
+        if (state === 'OBS_WEBSOCKET_OUTPUT_STARTED') {
+          this.streaming = true; this.streamDurationSec = 0;
+          this.onStatus();
+          this.onStreamStarted();
+        } else if (state === 'OBS_WEBSOCKET_OUTPUT_STOPPED') {
+          const was = this.streaming;
+          this.streaming = false; this.streamDurationSec = 0;
+          this.onStatus();
+          if (was) this.onStreamStopped();
+        } else if (state === 'OBS_WEBSOCKET_OUTPUT_RECONNECTED') {
+          this.streaming = true; this.onStatus();
+        }
+      }
+    };
+    ObsClient.prototype.call = function (type, data) {
+      const self = this;
+      return new Promise(function (resolve, reject) {
+        if (!self.ws || self.ws.readyState !== 1) { reject(new Error('OBS не подключён')); return; }
+        const id = 'r' + (++self.reqId);
+        self.pending[id] = { res: resolve, rej: reject };
+        try {
+          self.ws.send(JSON.stringify({ op: 6, d: { requestType: type, requestId: id, requestData: data || {} } }));
+        } catch (e) { reject(e); return; }
+        setTimeout(function () {
+          if (self.pending[id]) { delete self.pending[id]; reject(new Error('Таймаут запроса OBS: ' + type)); }
+        }, 15000);
+      });
+    };
+    ObsClient.prototype.getSnapshot = function () {
+      return {
+        connected: this.connected, connecting: this.connecting, streaming: this.streaming,
+        simulated: Boolean(this.simulated), currentScene: this.currentScene || '', availableScenes: this.obsScenes || [],
+        streamDurationSec: this.streamDurationSec || 0, obsVersion: this.obsVersion || '',
+        lastError: this.lastError || null
+      };
+    };
+    ObsClient.prototype.captureSceneScreenshot = async function (preferredScene) {
+      if (!this.connected) return null;
+      const target = (preferredScene && preferredScene.trim()) || this.currentScene;
+      if (!target) return null;
+      try {
+        const res = await this.call('GetSourceScreenshot', { sourceName: target, imageFormat: 'png', imageWidth: 1280, imageHeight: 720 });
+        const dataUrl = String(res.imageData || '');
+        const base64 = dataUrl.indexOf(',') >= 0 ? dataUrl.split(',')[1] : dataUrl;
+        if (!base64) return null;
+        const bin = atob(base64);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        return new Blob([arr], { type: 'image/png' });
+      } catch (e) { return null; }
+    };
+    ObsClient.prototype.disconnect = function () {
+      this.destroyed = true;
+      if (this._reconnectTimer) { clearTimeout(this._reconnectTimer); this._reconnectTimer = null; }
+      if (this.ws) { try { this.ws.close(); } catch (e) {} }
+      this.connected = false; this.connecting = false;
+    };
+
+    // ----------------------------- Telegram -----------------------------
+    function normalizeToken(raw) {
+      let t = String(raw == null ? '' : raw).trim();
+      if (/^bot\d+:/i.test(t)) t = t.slice(3);
+      return t;
+    }
+    function normalizeChatId(raw) {
+      const trimmed = String(raw == null ? '' : raw).trim();
+      if (!trimmed) return '';
+      const tme = trimmed.match(/^(?:https?:\/\/)?t\.me\/([a-zA-Z0-9_]{4,})\/?$/i);
+      if (tme && !tme[1].startsWith('+')) return '@' + tme[1];
+      return trimmed;
+    }
+    function normalizeButtonUrl(raw) {
+      const trimmed = String(raw == null ? '' : raw).trim();
+      if (!trimmed) return null;
+      if (/^(https?:\/\/|tg:\/\/)/i.test(trimmed)) return trimmed;
+      if (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(trimmed)) return 'https://' + trimmed;
+      return null;
+    }
+    function buildKeyboard(buttons) {
+      const rows = [];
+      let pending = null;
+      for (const btn of buttons || []) {
+        if (!btn.enabled) continue;
+        const label = String(btn.label || '').trim();
+        const url = normalizeButtonUrl(btn.url);
+        if (!label || !url) continue;
+        const item = { text: label, url: url };
+        if (btn.width === 'half') {
+          if (pending) { rows.push([pending, item]); pending = null; }
+          else pending = item;
+        } else {
+          if (pending) { rows.push([pending]); pending = null; }
+          rows.push([item]);
+        }
+      }
+      if (pending) rows.push([pending]);
+      return rows;
+    }
+    // Все запросы к Telegram шлём как multipart/form-data (это «простой» CORS-тип,
+    // НЕ требует preflight OPTIONS, который Telegram Bot API может отбрасывать из браузера).
+    function buildFormData(params) {
+      const fd = new FormData();
+      for (const k in params) {
+        const v = params[k];
+        if (v === undefined || v === null) continue;
+        if (v instanceof Blob || v instanceof File) fd.append(k, v);
+        else if (typeof v === 'object') fd.append(k, JSON.stringify(v));
+        else fd.append(k, String(v));
+      }
+      return fd;
+    }
+    async function tgRequest(config, method, params, timeoutMs) {
+      const tg = config.providers.telegram;
+      const base = (tg.apiBaseUrl || 'https://api.telegram.org').replace(/\/+$/, '');
+      const token = normalizeToken(tg.botToken);
+      if (!token) throw new Error('Не указан Bot Token для Telegram в настройках');
+      const endpoint = base + '/bot' + token + '/' + method;
+      const ctrl = new AbortController();
+      const t = setTimeout(function () { ctrl.abort(); }, timeoutMs || 45000);
+      try {
+        const res = await fetch(endpoint, { method: 'POST', body: buildFormData(params || {}) });
+        const data = await res.json().catch(function () { return {}; });
+        if (!data.ok) throw new Error('Telegram API (' + method + '): ' + (data.description || ('HTTP ' + res.status)));
+        return data.result;
+      } catch (err) {
+        if (err.name === 'AbortError') throw new Error('Превышено время ожидания ответа от Telegram API (' + method + '). Проверьте интернет или зеркало API.');
+        throw err;
+      } finally { clearTimeout(t); }
+    }
+    async function tgTestConnection(config) {
+      const tg = config.providers.telegram;
+      const token = normalizeToken(tg.botToken);
+      if (!token) return { ok: false, details: 'Введите токен бота от @BotFather' };
+      const me = await tgRequest(config, 'getMe', {});
+      const chatId = normalizeChatId(tg.chatId);
+      if (!chatId) return { ok: true, details: 'Бот @' + me.username + ' активен! Осталось указать ID или @username канала.' };
+      try {
+        const chat = await tgRequest(config, 'getChat', { chat_id: chatId });
+        const label = chat.title || (chat.username ? '@' + chat.username : chatId);
+        return { ok: true, details: 'Бот @' + me.username + ' подключён, канал «' + label + '» виден и готов к постам!' };
+      } catch (err) {
+        return { ok: false, details: 'Бот @' + me.username + ' работает, но канал (' + chatId + ') недоступен: убедитесь, что бот добавлен в администраторы канала. (' + err.message + ')' };
+      }
+    }
+    async function tgPublishStreamStart(config, payload) {
+      const tg = config.providers.telegram;
+      const chatId = normalizeChatId(payload.targetChatOverride || tg.chatId);
+      if (!chatId) throw new Error('Не указан ID канала/чата Telegram (например @chrdk или -100...)');
+      const keyboard = buildKeyboard(payload.buttons);
+      const replyMarkup = keyboard.length ? { inline_keyboard: keyboard } : null;
+
+      const params = { chat_id: chatId };
+      if (payload.textHtml) params.text = payload.textHtml;
+      params.parse_mode = 'HTML';
+      params.link_preview_options = { is_disabled: Boolean(payload.disableWebPreview) };
+      if (replyMarkup) params.reply_markup = replyMarkup;
+
+      const hasMedia = Boolean(payload.media);
+      let sent;
+      if (!hasMedia) {
+        params.text = (payload.textHtml || '').slice(0, 4096);
+        sent = await tgRequest(config, 'sendMessage', params);
+      } else {
+        if (payload.textHtml) {
+          params.caption = payload.textHtml.slice(0, 1024);
+        }
+        const file = new File([payload.media.blob], payload.media.filename, { type: payload.media.mimeType });
+        const method = payload.media.kind === 'photo' ? 'sendPhoto' : (payload.media.kind === 'animation' ? 'sendAnimation' : 'sendVideo');
+        params[method === 'sendPhoto' ? 'photo' : (method === 'sendAnimation' ? 'animation' : 'video')] = file;
+        sent = await tgRequest(config, method, params);
+      }
+
+      let pinned = false;
+      if (payload.pinMessage && !payload.targetChatOverride) {
+        try {
+          await tgRequest(config, 'pinChatMessage', { chat_id: chatId, message_id: sent.message_id, disable_notification: payload.silentPin });
+          pinned = true;
+        } catch (e) { pinned = false; }
+      }
+      return { provider: 'telegram', chatId: chatId, messageId: sent.message_id, hasMedia: hasMedia, pinned: pinned, publishedAt: new Date().toISOString() };
+    }
+    async function tgHandleStreamEnd(config, payload) {
+      const ref = payload.ref;
+      if (payload.unpin && ref.pinned) {
+        try { await tgRequest(config, 'unpinChatMessage', { chat_id: ref.chatId, message_id: Number(ref.messageId) }); }
+        catch (e) {}
+      }
+      if (payload.action === 'none') return;
+      if (payload.action === 'delete') {
+        await tgRequest(config, 'deleteMessage', { chat_id: ref.chatId, message_id: Number(ref.messageId) });
+        return;
+      }
+      if (payload.action === 'edit') {
+        const keyboard = payload.keepButtons ? buildKeyboard(payload.buttons) : [];
+        const replyMarkup = { inline_keyboard: keyboard };
+        if (ref.hasMedia) {
+          await tgRequest(config, 'editMessageCaption', { chat_id: ref.chatId, message_id: Number(ref.messageId), caption: payload.endTextHtml.slice(0, 1024), parse_mode: 'HTML', reply_markup: replyMarkup });
+        } else {
+          await tgRequest(config, 'editMessageText', { chat_id: ref.chatId, message_id: Number(ref.messageId), text: payload.endTextHtml.slice(0, 4096), parse_mode: 'HTML', link_preview_options: { is_disabled: payload.disableWebPreview }, reply_markup: replyMarkup });
+        }
+      }
+    }
+
+    // ----------------------------- Template engine -----------------------------
+    function renderTemplateHtml(template, ctx) {
+      const dateObj = ctx.now || new Date();
+      const pad = function (n) { return String(n).padStart(2, '0'); };
+      const dateStr = pad(dateObj.getDate()) + '.' + pad(dateObj.getMonth() + 1) + '.' + dateObj.getFullYear();
+      const timeStr = pad(dateObj.getHours()) + ':' + pad(dateObj.getMinutes());
+      const replacements = {
+        '{streamer}': escapeHtml(ctx.streamer || 'CHRDK'),
+        '{title}': escapeHtml(ctx.title || 'Прямой эфир'),
+        '{category}': escapeHtml(ctx.category || 'Stream'),
+        '{game}': escapeHtml(ctx.category || 'Stream'),
+        '{date}': escapeHtml(dateStr),
+        '{time}': escapeHtml(timeStr)
+      };
+      let result = String(template || '');
+      for (const k in replacements) result = result.split(k).join(replacements[k]);
+      return result.trim();
+    }
+    // Telegram-safe HTML for live preview (escape + protect allowed tags)
+    function renderTelegramSafeHtml(templateStr, ctx) {
+      const now = new Date();
+      const pad = function (n) { return String(n).padStart(2, '0'); };
+      const dateStr = pad(now.getDate()) + '.' + pad(now.getMonth() + 1) + '.' + now.getFullYear();
+      const timeStr = pad(now.getHours()) + ':' + pad(now.getMinutes());
+      let work = String(templateStr || '');
+      const tokens = {
+        '{streamer}': escapeHtml(ctx.streamer || 'CHRDK'),
+        '{title}': escapeHtml(ctx.title || 'Прямой эфир'),
+        '{category}': escapeHtml(ctx.category || 'Stream'),
+        '{game}': escapeHtml(ctx.category || 'Stream'),
+        '{date}': escapeHtml(dateStr),
+        '{time}': escapeHtml(timeStr)
+      };
+      const savedTags = [];
+      const tagRegex = /<\/?(b|strong|i|em|u|s|strike|del|code|pre|blockquote|tg-spoiler)\s*>|<a\s+href=["']([^"']+)["']\s*>|<\/a\s*>/gi;
+      work = work.replace(tagRegex, function (match, simpleTag, href) {
+        const idx = savedTags.length;
+        if (href) {
+          const safeHref = /^(https?:\/\/|tg:\/\/)/i.test(href.trim()) ? escapeHtml(href.trim()) : '#';
+          savedTags.push('<a href="' + safeHref + '" target="_blank" rel="noopener noreferrer">');
+        } else {
+          savedTags.push(match.toLowerCase());
+        }
+        return '@@TGTAG_' + idx + '@@';
+      });
+      work = escapeHtml(work);
+      for (const k in tokens) work = work.split(k).join(tokens[k]);
+      work = work.replace(/@@TGTAG_(\d+)@@/g, function (_m, idx) { return savedTags[Number(idx)] || ''; });
+      return work.trim();
+    }
+
+    // ----------------------------- Card generator (Canvas 1280x720) -----------------------------
+    const CARD_PALETTES = {
+      chrdk_dark: {
+        bgStart: '#0b0d13', bgMid: '#121622', bgEnd: '#090b10',
+        glowPrimary: '#e63946', glowSecondary: '#3b66e4',
+        accent: '#ff3b4e', accentSoft: 'rgba(255, 59, 78, 0.18)',
+        badgeBg: '#e63946', badgeText: '#ffffff',
+        cardBorder: 'rgba(255, 255, 255, 0.10)',
+        categoryBg: 'rgba(59, 102, 228, 0.16)', categoryBorder: 'rgba(92, 133, 255, 0.40)', categoryText: '#9db8ff',
+        footerText: '#8b93a7'
+      },
+      cyber_violet: {
+        bgStart: '#0d0818', bgMid: '#19102e', bgEnd: '#0a0712',
+        glowPrimary: '#9146ff', glowSecondary: '#ff2a85',
+        accent: '#a970ff', accentSoft: 'rgba(169, 112, 255, 0.20)',
+        badgeBg: '#eb0400', badgeText: '#ffffff',
+        cardBorder: 'rgba(169, 112, 255, 0.22)',
+        categoryBg: 'rgba(145, 70, 255, 0.20)', categoryBorder: 'rgba(169, 112, 255, 0.45)', categoryText: '#d4b8ff',
+        footerText: '#9e92b8'
+      },
+      minimal_ember: {
+        bgStart: '#0f0e0e', bgMid: '#1b1615', bgEnd: '#0b0a0a',
+        glowPrimary: '#ff5500', glowSecondary: '#ff1e42',
+        accent: '#ff6a2b', accentSoft: 'rgba(255, 106, 43, 0.18)',
+        badgeBg: '#ff3b30', badgeText: '#ffffff',
+        cardBorder: 'rgba(255, 120, 60, 0.20)',
+        categoryBg: 'rgba(255, 106, 43, 0.16)', categoryBorder: 'rgba(255, 130, 77, 0.42)', categoryText: '#ffb38a',
+        footerText: '#9c928e'
+      }
+    };
+
+    function cleanCardText(input) {
+      return String(input == null ? '' : input).replace(/\s+/g, ' ').trim();
+    }
+    function wrapTextLines(text, maxCharsPerLine, maxLines) {
+      const words = text.split(/\s+/).filter(Boolean);
+      if (words.length === 0) return ['Прямой эфир'];
+      const lines = [];
+      let current = '';
+      for (const word of words) {
+        const safeWord = word.length > maxCharsPerLine ? (word.slice(0, maxCharsPerLine - 1) + '…') : word;
+        const candidate = current ? (current + ' ' + safeWord) : safeWord;
+        if (candidate.length <= maxCharsPerLine) current = candidate;
+        else {
+          if (current) lines.push(current);
+          current = safeWord;
+          if (lines.length >= maxLines) break;
+        }
+      }
+      if (current && lines.length < maxLines) lines.push(current);
+      else if (current && lines.length === maxLines) {
+        const last = lines[maxLines - 1];
+        lines[maxLines - 1] = last.length >= maxCharsPerLine - 1 ? (last.slice(0, maxCharsPerLine - 2) + '…') : (last + '…');
+      }
+      return lines;
+    }
+    function roundRect(ctx, x, y, w, h, r) {
+      if (ctx.roundRect) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); return; }
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    const _imgCache = {};
+    function loadImageFromBlob(blob) {
+      return new Promise(function (resolve, reject) {
+        const img = new Image();
+        const url = URL.createObjectURL(blob);
+        img.onload = function () { resolve({ img: img, url: url }); };
+        img.onerror = function (e) { URL.revokeObjectURL(url); reject(e); };
+        img.src = url;
+      });
+    }
+
+    async function drawCard(canvas, input) {
+      const palette = CARD_PALETTES[input.settings.theme] || CARD_PALETTES.chrdk_dark;
+      const W = 1280, H = 720;
+      canvas.width = W; canvas.height = H;
+      const ctx = canvas.getContext('2d');
+
+      const streamer = cleanCardText(input.streamerName || 'CHRDK').toUpperCase() || 'CHRDK';
+      const rawTitle = cleanCardText(input.title || 'Прямой эфир запущен!');
+      const category = cleanCardText(input.category || 'Stream') || 'Stream';
+      const badgeText = cleanCardText(input.settings.badgeText || 'В ЭФИРЕ').toUpperCase() || 'LIVE';
+      const footerText = cleanCardText(input.settings.subtitleFooter || 'TWITCH  •  YOUTUBE  •  VK VIDEO LIVE') || 'LIVE STREAM';
+
+      let fontSize = 62, lineHeight = 76, maxChars = 25, maxLines = 3;
+      if (rawTitle.length > 68) { fontSize = 46; lineHeight = 58; maxChars = 34; maxLines = 4; }
+      else if (rawTitle.length > 36) { fontSize = 54; lineHeight = 66; maxChars = 29; maxLines = 3; }
+
+      const titleLines = wrapTextLines(rawTitle, maxChars, maxLines);
+      const totalTitleHeight = titleLines.length * lineHeight;
+      const titleStartY = Math.round(355 - totalTitleHeight / 2 + fontSize * 0.75);
+      const badgeWidth = Math.max(170, badgeText.length * 17 + 68);
+      const categoryPillWidth = Math.min(720, Math.max(190, category.length * 14 + 68));
+      const categoryY = Math.max(162, titleStartY - fontSize - 46);
+
+      const customBgFile = input.settings.customBgFile;
+      let bgImage = null;
+      if (customBgFile) {
+        const rec = App.fileRecords.find(function (f) { return f.filename === customBgFile; });
+        if (rec && rec.blob) {
+          try {
+            if (!_imgCache[customBgFile]) _imgCache[customBgFile] = await loadImageFromBlob(rec.blob);
+            bgImage = _imgCache[customBgFile].img;
+          } catch (e) { bgImage = null; }
+        }
+      }
+      const dimOpacity = Math.max(0.25, Math.min(0.92, Number(input.settings.dimOpacity) || 0.65));
+
+      // Background
+      if (bgImage) {
+        ctx.drawImage(bgImage, 0, 0, W, H);
+        ctx.fillStyle = 'rgba(8, 10, 16, ' + dimOpacity + ')';
+        ctx.fillRect(0, 0, W, H);
+        const vg = ctx.createLinearGradient(0, 0, W * 0.9, 0);
+        vg.addColorStop(0, 'rgba(7, 9, 14, 0.82)');
+        vg.addColorStop(0.65, 'rgba(7, 9, 14, 0.45)');
+        vg.addColorStop(1, 'rgba(7, 9, 14, 0.20)');
+        ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+      } else {
+        const bg = ctx.createLinearGradient(0, 0, W, H);
+        bg.addColorStop(0, palette.bgStart); bg.addColorStop(0.52, palette.bgMid); bg.addColorStop(1, palette.bgEnd);
+        ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+        const gp = ctx.createRadialGradient(1080, 140, 0, 1080, 140, 390);
+        gp.addColorStop(0, hexA(palette.glowPrimary, 0.32)); gp.addColorStop(1, hexA(palette.glowPrimary, 0));
+        ctx.fillStyle = gp; ctx.fillRect(0, 0, W, H);
+        const gs = ctx.createRadialGradient(200, 640, 0, 200, 640, 360);
+        gs.addColorStop(0, hexA(palette.glowSecondary, 0.22)); gs.addColorStop(1, hexA(palette.glowSecondary, 0));
+        ctx.fillStyle = gs; ctx.fillRect(0, 0, W, H);
+        // grid
+        ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth = 1;
+        for (let x = 0; x <= W; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+        for (let y = 0; y <= H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+      }
+
+      // Outer frame
+      ctx.strokeStyle = palette.cardBorder; ctx.lineWidth = 2;
+      roundRect(ctx, 36, 36, 1208, 648, 28); ctx.stroke();
+
+      // Left accent bar
+      const ag = ctx.createLinearGradient(0, 160, 0, 560);
+      ag.addColorStop(0, palette.accent); ag.addColorStop(1, palette.glowSecondary);
+      ctx.fillStyle = ag; roundRect(ctx, 36, 160, 6, 400, 3); ctx.fill();
+
+      // Header: LIVE badge + streamer
+      ctx.font = '800 20px "Segoe UI", Roboto, Arial, sans-serif';
+      ctx.fillStyle = palette.badgeBg;
+      roundRect(ctx, 88, 78, badgeWidth, 48, 12); ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(116, 102, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      ctx.beginPath(); ctx.arc(116, 102, 12, 0, Math.PI * 2); ctx.fill();
+      if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '1.5px';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(badgeText, 138, 109);
+      ctx.font = '900 28px "Segoe UI", Roboto, Arial, sans-serif';
+      if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '2px';
+      ctx.fillText(streamer, 88 + badgeWidth + 24, 110);
+      if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '0px';
+
+      // Corner watermark
+      if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '4px';
+      ctx.font = '900 38px "Segoe UI", Roboto, Arial, sans-serif';
+      ctx.fillStyle = 'rgba(255,255,255,0.07)';
+      ctx.textAlign = 'end';
+      ctx.fillText(streamer, 1192, 112);
+      ctx.textAlign = 'left';
+      if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '0px';
+
+      // Category pill
+      ctx.fillStyle = palette.categoryBg;
+      roundRect(ctx, 88, categoryY, categoryPillWidth, 42, 10); ctx.fill();
+      ctx.strokeStyle = palette.categoryBorder; ctx.lineWidth = 1.5;
+      roundRect(ctx, 88, categoryY, categoryPillWidth, 42, 10); ctx.stroke();
+      ctx.fillStyle = palette.accent; roundRect(ctx, 104, categoryY + 15, 12, 12, 3); ctx.fill();
+      ctx.font = '700 20px "Segoe UI", Roboto, Arial, sans-serif';
+      if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '0.4px';
+      ctx.fillStyle = palette.categoryText;
+      ctx.fillText(category, 128, categoryY + 28);
+      if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '0px';
+
+      // Title
+      if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '-0.5px';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '800 ' + fontSize + 'px "Segoe UI", Roboto, Arial, sans-serif';
+      for (let i = 0; i < titleLines.length; i++) {
+        ctx.fillText(titleLines[i], 88, titleStartY + i * lineHeight);
+      }
+      if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '0px';
+
+      // Divider + footer
+      ctx.strokeStyle = 'rgba(255,255,255,0.09)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(88, 604); ctx.lineTo(1192, 604); ctx.stroke();
+      ctx.font = '700 18px "Segoe UI", Roboto, Arial, sans-serif';
+      if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '2.2px';
+      ctx.fillStyle = palette.footerText;
+      ctx.fillText(footerText, 88, 644);
+      if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '0px';
+      ctx.textAlign = 'end';
+      ctx.font = '700 17px "Segoe UI", Roboto, Arial, sans-serif';
+      if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '1px';
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.fillText('ЗАЛЕТАЙ ПО КНОПКАМ НИЖЕ', 1192, 644);
+      ctx.textAlign = 'left';
+      if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '0px';
+    }
+    function hexA(hex, a) {
+      const h = hex.replace('#', '');
+      const r = parseInt(h.substring(0, 2), 16), g = parseInt(h.substring(2, 4), 16), b = parseInt(h.substring(4, 6), 16);
+      return 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')';
+    }
+    function cardToBlob(canvas) {
+      return new Promise(function (resolve) { canvas.toBlob(function (b) { resolve(b); }, 'image/png'); });
+    }
+
+    async function generateCardBlob(input) {
+      const canvas = document.createElement('canvas');
+      await drawCard(canvas, input);
+      return await cardToBlob(canvas);
+    }
+
+    // ----------------------------- File storage helpers -----------------------------
+    async function getFileBlob(filename) {
+      if (!filename) return null;
+      const rec = await idbGet('files', filename);
+      return rec && rec.blob ? rec.blob : null;
+    }
+    function kindFromExt(name) {
+      const ext = (name.split('.').pop() || '').toLowerCase();
+      if (['.png', '.jpg', '.jpeg', '.webp'].includes(ext)) return 'image';
+      if (ext === '.gif') return 'gif';
+      if (['.mp4', '.mov', '.webm'].includes(ext)) return 'video';
+      return null;
+    }
+    function mimeFromExt(name) {
+      const ext = (name.split('.').pop() || '').toLowerCase();
+      if (ext === '.png') return 'image/png';
+      if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
+      if (ext === '.webp') return 'image/webp';
+      if (ext === '.gif') return 'image/gif';
+      if (ext === '.mp4') return 'video/mp4';
+      if (ext === '.mov') return 'video/quicktime';
+      if (ext === '.webm') return 'video/webm';
+      return 'application/octet-stream';
+    }
+    async function refreshFileRecords() {
+      const all = await idbAll('files');
+      App.fileRecords = all.map(function (r) { return { filename: r.filename, kind: r.kind, mime: r.mime, sizeBytes: r.sizeBytes, updatedAt: r.updatedAt, blob: r.blob }; });
+      App.fileRecords.sort(function (a, b) { return String(b.updatedAt).localeCompare(String(a.updatedAt)); });
+    }
+
+    // ----------------------------- Autopilot Engine -----------------------------
+    function getCooldownRemainingMinutes() {
+      const cm = App.config.automation.cooldownMinutes;
+      const last = App.runtime.lastAutopostAt;
+      if (!last || cm <= 0) return 0;
+      const elapsed = Date.now() - new Date(last).getTime();
+      if (isNaN(elapsed) || elapsed < 0) return 0;
+      const rem = cm - elapsed / 60000;
+      return rem > 0 ? Math.ceil(rem) : 0;
+    }
+    function autopilotLog(level, source, message) {
+      addLog(level, source, message);
+    }
+    function clearCountdown() {
+      if (App._countdownTimer) { clearInterval(App._countdownTimer); App._countdownTimer = null; }
+      App.autopilot.countdownRemainingSec = 0;
+      App.autopilot.countdownTotalSec = 0;
+    }
+    function broadcast() { renderHeaderAndBanners(); }
+
+    async function onObsStreamStarted() {
+      const cfg = App.config;
+      const rt = App.runtime;
+
+      if (App.autopilot.phase === 'countdown_end') {
+        clearCountdown();
+        App.autopilot.phase = (rt.activeSession && !rt.activeSession.endedHandled) ? 'live_posted' : 'idle';
+        autopilotLog('success', 'autopilot', 'Трансляция возобновлена во время защитной паузы! Завершение поста отменено, повторный анонс не требуется.');
+        return;
+      }
+      if (!cfg.automation.autopostEnabled) {
+        autopilotLog('info', 'autopilot', 'Эфир в OBS запущен, но тумблер «Автопост» выключен. Вы можете отправить пост вручную.');
+        return;
+      }
+      const cooldownRem = getCooldownRemainingMinutes();
+      if (cooldownRem > 0) {
+        App.autopilot.phase = 'cooldown_skipped';
+        App.autopilot.canForcePostAfterSkip = true;
+        autopilotLog('warn', 'autopilot', 'Анти-спам (защита от реконнекта): до конца кулдауна осталось ' + cooldownRem + ' мин. Автопост пропущен. Нажмите «Опубликовать сейчас», если это новый эфир.');
+        return;
+      }
+      const delay = cfg.automation.startDelaySeconds;
+      if (delay <= 0) { await executeStartPublish('auto'); return; }
+      clearCountdown();
+      App.autopilot.phase = 'countdown_start';
+      App.autopilot.countdownTotalSec = delay;
+      App.autopilot.countdownRemainingSec = delay;
+      App.autopilot.canForcePostAfterSkip = false;
+      autopilotLog('info', 'autopilot', 'Старт трансляции зафиксирован! Публикация анонса через ' + delay + ' сек...');
+      App._countdownTimer = setInterval(function () {
+        App.autopilot.countdownRemainingSec -= 1;
+        if (App.autopilot.countdownRemainingSec <= 0) { clearCountdown(); executeStartPublish('auto'); }
+        else broadcast();
+      }, 1000);
+    }
+    async function onObsStreamStopped() {
+      if (App.autopilot.phase === 'countdown_start') {
+        clearCountdown();
+        App.autopilot.phase = 'idle';
+        autopilotLog('warn', 'autopilot', 'Трансляция остановлена до истечения таймера — автопост автоматически отменён.');
+        return;
+      }
+      const cfg = App.config;
+      const rt = App.runtime;
+      const active = rt.activeSession;
+      if (!active || active.endedHandled || active.messages.length === 0) { App.autopilot.phase = 'idle'; renderAll(); return; }
+
+      const needsEndAction = cfg.automation.onStreamEnd !== 'none' || cfg.automation.unpinOnEnd;
+      if (!needsEndAction) {
+        App.autopilot.phase = 'idle';
+        App.runtime.activeSession.endedHandled = true;
+        persistRuntime();
+        renderAll();
+        return;
+      }
+      const endDelay = cfg.automation.endDelaySeconds;
+      if (endDelay <= 0) { await executeStreamEndAction(); return; }
+      clearCountdown();
+      App.autopilot.phase = 'countdown_end';
+      App.autopilot.countdownTotalSec = endDelay;
+      App.autopilot.countdownRemainingSec = endDelay;
+      autopilotLog('info', 'autopilot', 'Эфир остановлен. Защитная пауза ' + endDelay + ' сек на случай реконнекта перед обновлением поста...');
+      App._countdownTimer = setInterval(function () {
+        App.autopilot.countdownRemainingSec -= 1;
+        if (App.autopilot.countdownRemainingSec <= 0) { clearCountdown(); executeStreamEndAction(); }
+        else broadcast();
+      }, 1000);
+    }
+
+    async function resolveMediaAttachment(preset) {
+      const cfg = App.config;
+      if (preset.mediaMode === 'none') return null;
+      if (preset.mediaMode === 'auto_card') {
+        const blob = await generateCardBlob({
+          streamerName: cfg.stream.streamerName, title: cfg.stream.title, category: cfg.stream.category, settings: preset.autoCard
+        });
+        return { kind: 'photo', blob: blob, filename: 'chrdk-stream-card.png', mimeType: 'image/png' };
+      }
+      if (preset.mediaMode === 'obs_screenshot') {
+        try {
+          const shot = await App.obsClient.captureSceneScreenshot(preset.obsSceneName);
+          if (shot) return { kind: 'photo', blob: shot, filename: 'obs-scene.png', mimeType: 'image/png' };
+        } catch (e) {}
+        const fb = await generateCardBlob({ streamerName: cfg.stream.streamerName, title: cfg.stream.title, category: cfg.stream.category, settings: preset.autoCard });
+        return { kind: 'photo', blob: fb, filename: 'chrdk-stream-card.png', mimeType: 'image/png' };
+      }
+      if (preset.mediaMode === 'custom_media') {
+        if (preset.customMediaFile) {
+          const rec = App.fileRecords.find(function (f) { return f.filename === preset.customMediaFile; });
+          const blob = rec ? rec.blob : await getFileBlob(preset.customMediaFile);
+          if (blob) {
+            const ext = (preset.customMediaFile.split('.').pop() || '').toLowerCase();
+            if (ext === '.gif') return { kind: 'animation', blob: blob, filename: preset.customMediaFile, mimeType: 'image/gif' };
+            if (['.mp4', '.mov', '.webm'].includes(ext)) return { kind: 'video', blob: blob, filename: preset.customMediaFile, mimeType: mimeFromExt(preset.customMediaFile) };
+            return { kind: 'photo', blob: blob, filename: preset.customMediaFile, mimeType: mimeFromExt(preset.customMediaFile) };
+          }
+        }
+        autopilotLog('warn', 'autopilot', 'Файл баннера/GIF не выбран или не найден — пост отправляется с авто-карточкой.');
+        const fb = await generateCardBlob({ streamerName: cfg.stream.streamerName, title: cfg.stream.title, category: cfg.stream.category, settings: preset.autoCard });
+        return { kind: 'photo', blob: fb, filename: 'chrdk-stream-card.png', mimeType: 'image/png' };
+      }
+      return null;
+    }
+
+    function getActivePreset() {
+      const list = App.config.presets;
+      return list.find(function (p) { return p.id === App.config.stream.activePresetId; }) || list[0];
+    }
+
+    async function executeStartPublish(trigger) {
+      const cfg = App.config;
+      const preset = getActivePreset();
+      if (!cfg.providers.telegram.enabled) {
+        autopilotLog('error', 'autopilot', 'Telegram выключен в настройках. Проверьте вкладку «Настройки».');
+        showToast('Telegram выключен в настройках', 'err');
+        return { ok: false };
+      }
+      const prevPhase = App.autopilot.phase;
+      if (trigger !== 'test') {
+        clearCountdown();
+        App.autopilot.phase = 'publishing';
+        App.autopilot.canForcePostAfterSkip = false;
+        renderHeaderAndBanners();
+      }
+      const textHtml = renderTemplateHtml(preset.templateHtml, {
+        streamer: cfg.stream.streamerName, title: cfg.stream.title, category: cfg.stream.category
+      });
+      let media = null;
+      try { media = await resolveMediaAttachment(preset); }
+      catch (e) { autopilotLog('error', 'autopilot', 'Ошибка подготовки медиа: ' + (e && e.message ? e.message : e)); }
+
+      const refs = [];
+      let error = null;
+      try {
+        const targetOverride = (trigger === 'test' && cfg.providers.telegram.testChatId) ? cfg.providers.telegram.testChatId : undefined;
+        const ref = await tgPublishStreamStart(cfg, {
+          textHtml: textHtml, media: media, buttons: preset.buttons,
+          disableWebPreview: preset.disableWebPreview,
+          pinMessage: trigger === 'test' ? false : cfg.automation.pinMessage,
+          silentPin: cfg.automation.silentPin, targetChatOverride: targetOverride
+        });
+        refs.push(ref);
+        const pinLabel = ref.pinned ? ' + закреплён 📌' : '';
+        const modeLabel = trigger === 'test' ? '[ТЕСТ] ' : '';
+        autopilotLog('success', 'telegram', modeLabel + 'Анонс опубликован в Telegram (' + ref.chatId + ', msg #' + ref.messageId + ')' + pinLabel);
+      } catch (e) {
+        const msg = (e && e.message) ? e.message : String(e);
+        error = msg;
+        autopilotLog('error', 'telegram', 'Ошибка публикации: ' + msg);
+      }
+
+      if (trigger === 'test') {
+        App.autopilot.phase = prevPhase;
+        renderAll();
+        if (refs.length > 0) showToast('Тестовый пост отправлен!');
+        else showToast(error || 'Не удалось отправить тест', 'err');
+        return { ok: refs.length > 0 };
+      }
+
+      if (refs.length > 0) {
+        const nowIso = new Date().toISOString();
+        const session = {
+          id: uid('sess'), startedAt: nowIso, publishedAt: nowIso,
+          title: cfg.stream.title, category: cfg.stream.category, presetId: preset.id,
+          messages: refs, endedHandled: false
+        };
+        App.runtime.lastAutopostAt = nowIso;
+        App.runtime.activeSession = session;
+        App.autopilot.lastAutopostAt = nowIso;
+        App.autopilot.activeSession = session;
+        App.autopilot.phase = 'live_posted';
+        persistRuntime();
+        renderAll();
+        showToast('Анонс успешно опубликован в Telegram! 🚀');
+        return { ok: true };
+      } else {
+        App.autopilot.phase = 'idle';
+        renderAll();
+        showToast(error || 'Не удалось опубликовать анонс', 'err');
+        return { ok: false };
+      }
+    }
+
+    async function executeStreamEndAction() {
+      clearCountdown();
+      const cfg = App.config;
+      const rt = App.runtime;
+      const session = rt.activeSession;
+      if (!session || session.endedHandled || session.messages.length === 0) { App.autopilot.phase = 'idle'; renderAll(); return { ok: true }; }
+      App.autopilot.phase = 'ending_post';
+      renderHeaderAndBanners();
+      const preset = cfg.presets.find(function (p) { return p.id === session.presetId; }) || getActivePreset();
+      const endTextHtml = renderTemplateHtml(preset.endTemplateHtml, {
+        streamer: cfg.stream.streamerName, title: session.title || cfg.stream.title, category: session.category || cfg.stream.category
+      });
+      let errors = [];
+      for (const ref of session.messages) {
+        try {
+          await tgHandleStreamEnd(cfg, {
+            ref: ref, action: cfg.automation.onStreamEnd, unpin: cfg.automation.unpinOnEnd,
+            endTextHtml: endTextHtml, buttons: preset.buttons, keepButtons: cfg.automation.keepButtonsOnEnd,
+            disableWebPreview: preset.disableWebPreview
+          });
+          const actionDesc = cfg.automation.onStreamEnd === 'delete' ? 'удалён' : cfg.automation.onStreamEnd === 'edit' ? 'обновлён на «Стрим завершён»' : 'откреплён';
+          autopilotLog('success', 'telegram', 'Пост #' + ref.messageId + ' в Telegram ' + actionDesc + '.');
+        } catch (e) {
+          const msg = (e && e.message) ? e.message : String(e);
+          errors.push(msg);
+          autopilotLog('error', 'telegram', 'Не удалось завершить пост #' + ref.messageId + ': ' + msg);
+        }
+      }
+      App.runtime.activeSession.endedHandled = true;
+      App.autopilot.activeSession = App.runtime.activeSession;
+      App.autopilot.phase = 'idle';
+      persistRuntime();
+      renderAll();
+      if (errors.length === 0) showToast('Пост после эфира обновлён ✓');
+      return { ok: errors.length === 0 };
+    }
+
+    function cancelCountdown() {
+      if (App.autopilot.phase === 'countdown_start') {
+        clearCountdown(); App.autopilot.phase = 'idle';
+        autopilotLog('warn', 'autopilot', 'Автопост отменён пользователем.');
+      } else if (App.autopilot.phase === 'countdown_end') {
+        clearCountdown();
+        App.runtime.activeSession.endedHandled = true; persistRuntime();
+        App.autopilot.activeSession = App.runtime.activeSession;
+        App.autopilot.phase = 'idle';
+        autopilotLog('info', 'autopilot', 'Обновление поста после стрима отменено — пост сохранён без изменений.');
+      }
+      renderAll();
+    }
+    async function confirmCountdownNow() {
+      if (App.autopilot.phase === 'countdown_start') { clearCountdown(); await executeStartPublish('auto'); }
+      else if (App.autopilot.phase === 'countdown_end') { clearCountdown(); await executeStreamEndAction(); }
+    }
+    function resetCooldown() {
+      App.runtime.lastAutopostAt = null; persistRuntime();
+      App.autopilot.lastAutopostAt = null;
+      if (App.autopilot.phase === 'cooldown_skipped') { App.autopilot.phase = 'idle'; App.autopilot.canForcePostAfterSkip = false; }
+      autopilotLog('info', 'autopilot', 'Кулдаун защиты от реконнекта сброшен вручную.');
+      renderAll();
+    }
+
+    // ----------------------------- Logs -----------------------------
+    function addLog(level, source, message) {
+      const entry = { id: uid('log'), timestamp: new Date().toISOString(), level: level, source: source, message: message };
+      App.runtime.logs.push(entry);
+      if (App.runtime.logs.length > 150) App.runtime.logs = App.runtime.logs.slice(-150);
+      persistRuntime();
+      if (App.activeTab === 'logs') renderLogs();
+    }
+
+    // ----------------------------- State sync to UI -----------------------------
+    function buildProvidersStatus() {
+      const tg = App.config.providers.telegram;
+      const tgCfg = Boolean(normalizeToken(tg.botToken)) && Boolean(normalizeChatId(tg.chatId));
+      const tgBadge = !tg.enabled ? 'Выкл' : (!tgCfg ? 'Нужна настройка' : 'Активен');
+      return [
+        { id: 'telegram', name: 'Telegram', implemented: true, enabled: tg.enabled, configured: tgCfg, badge: tgBadge },
+        { id: 'vk', name: 'VK', implemented: false, enabled: false, configured: false, badge: 'Скоро' },
+        { id: 'max', name: 'MAX', implemented: false, enabled: false, configured: false, badge: 'Скоро' }
+      ];
+    }
+    function getFullState() {
+      return {
+        config: App.config, obs: App.obsClient ? App.obsClient.getSnapshot() : App.obs,
+        autopilot: App.autopilot, providersStatus: buildProvidersStatus(),
+        uploadedFiles: App.fileRecords.map(function (f) { return { filename: f.filename, url: 'idb://' + f.filename, kind: f.kind, sizeBytes: f.sizeBytes, updatedAt: f.updatedAt }; }),
+        logs: App.runtime.logs.slice().reverse()
+      };
+    }
+
+    function syncPresetDraftFromServer(force) {
+      const activeId = App.config.stream.activePresetId;
+      const serverPreset = App.config.presets.find(function (p) { return p.id === activeId; }) || App.config.presets[0];
+      if (force || !App.presetDraft || App.presetDraft.id !== serverPreset.id || !App.presetDirty) {
+        App.presetDraft = JSON.parse(JSON.stringify(serverPreset));
+        App.presetDirty = false;
+        populatePresetEditorFields();
+      }
+    }
+
+    function renderHeaderAndBanners() {
+      const cfg = App.config;
+      const obs = App.obsClient ? App.obsClient.getSnapshot() : App.obs;
+      const ap = App.autopilot;
+      const ps = buildProvidersStatus();
+
+      const brandName = (cfg.stream.streamerName || 'CHRDK').toUpperCase();
+      $('brandTitleText').textContent = brandName + ' AUTOPOST';
+      $('brandLiveDot').classList.toggle('streaming', Boolean(obs.streaming));
+
+      const pillObs = $('pillObsStatus');
+      const pillObsText = $('pillObsText');
+      pillObs.className = 'status-pill';
+      if (obs.streaming) {
+        pillObs.classList.add('live');
+        pillObsText.textContent = (obs.simulated ? 'ТЕСТ ' : '') + 'В ЭФИРЕ ' + formatDuration(obs.streamDurationSec);
+      } else if (obs.connected) { pillObs.classList.add('ok'); pillObsText.textContent = 'OBS: Подключён'; }
+      else if (!cfg.obs.enabled) { pillObsText.textContent = 'OBS: Выкл'; }
+      else { pillObs.classList.add('warn'); pillObsText.textContent = 'OBS: Ожидание'; }
+
+      const tgStat = ps.find(function (p) { return p.id === 'telegram'; });
+      const pillTg = $('pillTgStatus');
+      const pillTgText = $('pillTgText');
+      pillTg.className = 'status-pill';
+      if (tgStat) {
+        if (tgStat.enabled && tgStat.configured) { pillTg.classList.add('ok'); pillTgText.textContent = 'TG: Готов'; }
+        else if (!tgStat.enabled) { pillTgText.textContent = 'TG: Выкл'; }
+        else { pillTg.classList.add('warn'); pillTgText.textContent = 'TG: Укажите токен'; }
+        const quickCard = $('quickSetupCard');
+        if (quickCard) {
+          const show = !tgStat.configured && !App.quickSetupDismissed;
+          quickCard.style.display = show ? 'flex' : 'none';
+        }
+      }
+
+      const chkMaster = $('chkAutopostMaster');
+      if (document.activeElement !== chkMaster) chkMaster.checked = Boolean(cfg.automation.autopostEnabled);
+      $('autopostStatusSub').textContent = cfg.automation.autopostEnabled
+        ? ('Включён • буфер ' + cfg.automation.startDelaySeconds + ' сек • анти-спам ' + cfg.automation.cooldownMinutes + ' мин')
+        : 'Автоматическая отправка выключена (доступна ручная кнопка)';
+
+      const cdBadge = $('cooldownBadge');
+      const cdr = getCooldownRemainingMinutes();
+      cdBadge.textContent = cdr > 0 ? ('🛡 Кулдаун: ' + cdr + ' мин') : '';
+
+      const activeBox = $('activeSessionBox');
+      const session = ap.activeSession;
+      if (session && !session.endedHandled && session.messages && session.messages.length > 0) {
+        activeBox.style.display = 'block';
+        const msgRef = session.messages[0];
+        $('activeSessionLabel').textContent = '📌 Активный пост #' + msgRef.messageId + ' (' + msgRef.chatId + ')';
+      } else { activeBox.style.display = 'none'; }
+
+      const banner = $('autopilotBanner');
+      banner.className = 'autopilot-banner';
+      if (ap.phase === 'countdown_start') {
+        banner.classList.add('visible', 'countdown-start');
+        $('bannerTitle').textContent = '🚀 Эфир запущен! Публикация поста...';
+        $('bannerTimer').textContent = ap.countdownRemainingSec + ' сек';
+        $('bannerProgressWrap').style.display = 'block';
+        const pct = ap.countdownTotalSec > 0 ? (ap.countdownRemainingSec / ap.countdownTotalSec) * 100 : 0;
+        $('bannerProgressBar').style.width = Math.max(0, Math.min(100, pct)) + '%';
+        $('bannerSubtext').textContent = 'Защита от случайного нажатия старта трансляции в OBS';
+        $('btnBannerConfirm').textContent = '⚡ Отправить сразу';
+        $('btnBannerConfirm').style.display = 'inline-flex';
+        $('btnBannerCancel').textContent = '✕ Отменить';
+      } else if (ap.phase === 'countdown_end') {
+        banner.classList.add('visible', 'countdown-end');
+        $('bannerTitle').textContent = '🏁 Эфир остановлен — ожидание реконнекта';
+        $('bannerTimer').textContent = ap.countdownRemainingSec + ' сек';
+        $('bannerProgressWrap').style.display = 'block';
+        const pct = ap.countdownTotalSec > 0 ? (ap.countdownRemainingSec / ap.countdownTotalSec) * 100 : 0;
+        $('bannerProgressBar').style.width = Math.max(0, Math.min(100, pct)) + '%';
+        $('bannerSubtext').textContent = 'Если OBS просто вылетел — перезапустите стрим, и пост не закроется';
+        $('btnBannerConfirm').textContent = '🏁 Завершить сейчас';
+        $('btnBannerConfirm').style.display = 'inline-flex';
+        $('btnBannerCancel').textContent = 'Оставить пост как есть';
+      } else if (ap.phase === 'cooldown_skipped' && ap.canForcePostAfterSkip) {
+        banner.classList.add('visible', 'cooldown-skip');
+        $('bannerTitle').textContent = '🛡 Сработала защита от реконнекта';
+        const cdm = getCooldownRemainingMinutes();
+        $('bannerTimer').textContent = cdm + ' мин';
+        $('bannerProgressWrap').style.display = 'none';
+        $('bannerSubtext').textContent = 'Повторный автопост пропущен, чтобы не спамить в канал после перезапуска потока.';
+        $('btnBannerConfirm').textContent = '📤 Всё равно опубликовать';
+        $('btnBannerConfirm').style.display = 'inline-flex';
+        $('btnBannerCancel').textContent = 'Скрыть';
+      } else if (ap.phase === 'publishing') {
+        banner.classList.add('visible', 'countdown-start');
+        $('bannerTitle').textContent = '⏳ Отправка анонса в Telegram...';
+        $('bannerTimer').textContent = '';
+        $('bannerProgressWrap').style.display = 'none';
+        $('bannerSubtext').textContent = 'Генерируем карточку и загружаем пост с кнопками';
+        $('btnBannerConfirm').style.display = 'none';
+        $('btnBannerCancel').style.display = 'none';
+      } else {
+        $('btnBannerCancel').style.display = 'inline-flex';
+      }
+    }
+
+    function renderLiveTabFields() {
+      const cfg = App.config;
+      const sel = $('selActivePreset');
+      const curSig = Array.from(sel.options).map(function (o) { return o.value + ':' + o.textContent; }).join('|');
+      const nextSig = cfg.presets.map(function (p) { return p.id + ':' + p.name; }).join('|');
+      if (curSig !== nextSig) {
+        sel.innerHTML = '';
+        cfg.presets.forEach(function (p) {
+          const opt = document.createElement('option');
+          opt.value = p.id; opt.textContent = p.name; sel.appendChild(opt);
+        });
+      }
+      if (document.activeElement !== sel) sel.value = cfg.stream.activePresetId;
+      const ti = $('inpStreamTitle'); if (document.activeElement !== ti) ti.value = cfg.stream.title || '';
+      const ci = $('inpStreamCategory'); if (document.activeElement !== ci) ci.value = cfg.stream.category || '';
+    }
+
+    function populatePresetEditorFields() {
+      const p = App.presetDraft;
+      if (!p) return;
+      $('inpPresetName').value = p.name || '';
+      $('inpPresetDefTitle').value = p.defaultTitle || '';
+      $('inpPresetDefCat').value = p.defaultCategory || '';
+      $('txtTemplateHtml').value = p.templateHtml || '';
+      $('txtEndTemplateHtml').value = p.endTemplateHtml || '';
+      $('chkDisableWebPreview').checked = Boolean(p.disableWebPreview);
+      $('inpObsSceneName').value = p.obsSceneName || '';
+      $('selCardTheme').value = p.autoCard && p.autoCard.theme ? p.autoCard.theme : 'chrdk_dark';
+      $('inpCardBadge').value = p.autoCard ? (p.autoCard.badgeText || 'В ЭФИРЕ') : 'В ЭФИРЕ';
+      $('inpCardFooter').value = p.autoCard ? (p.autoCard.subtitleFooter || '') : '';
+      refreshUploadedFileDropdowns();
+      updateMediaModeUI(p.mediaMode);
+      renderButtonsEditor();
+      updateCharCount();
+    }
+
+    function refreshUploadedFileDropdowns() {
+      const p = App.presetDraft;
+      if (!p) return;
+      const files = App.fileRecords;
+
+      const selBg = $('selCardBgFile');
+      selBg.innerHTML = '<option value="">— Фирменный градиент темы —</option>';
+      files.filter(function (x) { return x.kind === 'image'; }).forEach(function (f) {
+        const opt = document.createElement('option'); opt.value = f.filename; opt.textContent = f.filename; selBg.appendChild(opt);
+      });
+      selBg.value = p.autoCard ? (p.autoCard.customBgFile || '') : '';
+
+      const selCustom = $('selCustomMediaFile');
+      selCustom.innerHTML = '<option value="">— Файл не выбран —</option>';
+      files.forEach(function (f) {
+        const opt = document.createElement('option'); opt.value = f.filename; opt.textContent = '[' + f.kind.toUpperCase() + '] ' + f.filename; selCustom.appendChild(opt);
+      });
+      selCustom.value = p.customMediaFile || '';
+
+      const dl = $('obsScenesDatalist');
+      dl.innerHTML = '';
+      const scenes = App.obsClient ? App.obsClient.obsScenes || [] : [];
+      scenes.forEach(function (s) { const opt = document.createElement('option'); opt.value = s; dl.appendChild(opt); });
+    }
+
+    function updateMediaModeUI(mode) {
+      document.querySelectorAll('#mediaModeGrid .media-card').forEach(function (card) {
+        card.classList.toggle('selected', card.dataset.mediaMode === mode);
+      });
+      $('subMediaAutoCard').style.display = mode === 'auto_card' ? 'flex' : 'none';
+      $('subMediaCustom').style.display = mode === 'custom_media' ? 'flex' : 'none';
+      $('subMediaObsShot').style.display = mode === 'obs_screenshot' ? 'flex' : 'none';
+      $('subMediaNone').style.display = mode === 'none' ? 'block' : 'none';
+    }
+
+    function renderButtonsEditor() {
+      const list = $('buttonsEditorList');
+      const p = App.presetDraft;
+      if (!list || !p) return;
+      list.innerHTML = '';
+      p.buttons.forEach(function (btn, idx) {
+        const wrap = document.createElement('div');
+        wrap.className = 'button-edit-item';
+        wrap.innerHTML =
+          '<div class="button-edit-top">' +
+            '<label class="switch" title="Включить / выключить кнопку"><input type="checkbox" data-btn-idx="' + idx + '" data-btn-field="enabled" ' + (btn.enabled ? 'checked' : '') + ' /><span class="slider"></span></label>' +
+            '<input type="text" class="obs-input" style="flex:1;" placeholder="Текст (напр. 🟣 Twitch)" value="' + escapeHtml(btn.label) + '" data-btn-idx="' + idx + '" data-btn-field="label" />' +
+            '<button type="button" class="btn btn-sm" data-btn-move="-1" data-btn-idx="' + idx + '" title="Выше" ' + (idx === 0 ? 'disabled' : '') + '>↑</button>' +
+            '<button type="button" class="btn btn-sm" data-btn-move="1" data-btn-idx="' + idx + '" title="Ниже" ' + (idx === p.buttons.length - 1 ? 'disabled' : '') + '>↓</button>' +
+            '<button type="button" class="btn btn-sm" data-btn-del="' + idx + '" title="Удалить кнопку">✕</button>' +
+          '</div>' +
+          '<div class="button-edit-bottom">' +
+            '<input type="text" class="obs-input" placeholder="https://twitch.tv/..." value="' + escapeHtml(btn.url) + '" data-btn-idx="' + idx + '" data-btn-field="url" />' +
+            '<select class="obs-select" data-btn-idx="' + idx + '" data-btn-field="width">' +
+              '<option value="half" ' + (btn.width === 'half' ? 'selected' : '') + '>½ В ряд</option>' +
+              '<option value="full" ' + (btn.width === 'full' ? 'selected' : '') + '>1/1 Широкая</option>' +
+            '</select>' +
+          '</div>';
+        list.appendChild(wrap);
+      });
+    }
+
+    function updateCharCount() {
+      const p = App.presetDraft;
+      if (!p) return;
+      const plain = p.templateHtml.replace(/<[^>]+>/g, '');
+      const limit = p.mediaMode === 'none' ? 4096 : 1024;
+      const lbl = $('charCountLabel');
+      lbl.textContent = plain.length + ' / ' + limit;
+      lbl.style.color = plain.length > limit ? '#ff7b72' : '';
+    }
+
+    function populateSettingsTab(force) {
+      const cfg = App.config;
+      const setIf = function (id, val, isCheck) {
+        const el = $(id); if (!el) return;
+        if (!force && document.activeElement === el) return;
+        if (isCheck) el.checked = Boolean(val); else el.value = val == null ? '' : val;
+      };
+      setIf('inpStreamerName', cfg.stream.streamerName);
+      setIf('chkTgEnabled', cfg.providers.telegram.enabled, true);
+      setIf('inpTgBotToken', cfg.providers.telegram.botToken);
+      setIf('inpTgChatId', cfg.providers.telegram.chatId);
+      setIf('inpTgTestChatId', cfg.providers.telegram.testChatId);
+      setIf('inpTgApiBase', cfg.providers.telegram.apiBaseUrl);
+      setIf('chkObsEnabled', cfg.obs.enabled, true);
+      setIf('inpObsHost', cfg.obs.host);
+      setIf('inpObsPort', cfg.obs.port);
+      setIf('inpObsPassword', cfg.obs.password);
+      setIf('selObsProto', cfg.obs.secure ? 'wss' : 'ws');
+      setIf('inpStartDelay', cfg.automation.startDelaySeconds);
+      setIf('inpCooldownMin', cfg.automation.cooldownMinutes);
+      setIf('chkPinMessage', cfg.automation.pinMessage, true);
+      setIf('chkSilentPin', cfg.automation.silentPin, true);
+      setIf('selOnStreamEnd', cfg.automation.onStreamEnd);
+      setIf('inpEndDelay', cfg.automation.endDelaySeconds);
+      setIf('chkUnpinOnEnd', cfg.automation.unpinOnEnd, true);
+      setIf('chkKeepButtonsOnEnd', cfg.automation.keepButtonsOnEnd, true);
+    }
+
+    function renderLogs() {
+      const container = $('logsContainer');
+      const logs = App.runtime.logs.slice().reverse();
+      if (logs.length === 0) { container.innerHTML = '<div class="hint-text">Журнал событий пока пуст.</div>'; return; }
+      container.innerHTML = logs.map(function (entry) {
+        const dt = new Date(entry.timestamp);
+        const timeStr = dt.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        return '<div class="log-item ' + escapeHtml(entry.level) + '">' +
+          '<div class="log-meta"><span>' + escapeHtml(entry.source) + '</span><span>' + escapeHtml(timeStr) + '</span></div>' +
+          '<div>' + escapeHtml(entry.message) + '</div></div>';
+      }).join('');
+    }
+
+    // ----------------------------- Telegram preview -----------------------------
+    function scheduleCardPreviewRefresh() {
+      if (App.cardDebounceTimer) clearTimeout(App.cardDebounceTimer);
+      App.cardDebounceTimer = setTimeout(refreshTelegramPreviewNow, 180);
+    }
+
+    async function refreshTelegramPreviewNow() {
+      const cfg = App.config;
+      const p = App.presetDraft;
+      if (!p) return;
+      const oldUrls = App._previewUrls || [];
+      App._previewUrls = [];
+      const liveStreamer = ($('inpStreamerName') && $('inpStreamerName').value.trim()) || cfg.stream.streamerName || 'CHRDK';
+      const liveTitle = $('inpStreamTitle') ? $('inpStreamTitle').value : cfg.stream.title;
+      const liveCategory = $('inpStreamCategory') ? $('inpStreamCategory').value : cfg.stream.category;
+      const isEnd = App.previewMode === 'end';
+      const rawTemplate = isEnd ? p.endTemplateHtml : p.templateHtml;
+      const htmlBody = renderTelegramSafeHtml(rawTemplate, { streamer: liveStreamer, title: liveTitle, category: liveCategory });
+
+      let mediaHtml = '';
+      if (p.mediaMode === 'auto_card') {
+        try {
+          const blob = await generateCardBlob({
+            streamerName: liveStreamer, title: liveTitle, category: liveCategory,
+            settings: { theme: p.autoCard.theme || 'chrdk_dark', badgeText: p.autoCard.badgeText || 'В ЭФИРЕ', subtitleFooter: p.autoCard.subtitleFooter || '', customBgFile: p.autoCard.customBgFile || '', dimOpacity: p.autoCard.dimOpacity != null ? p.autoCard.dimOpacity : 0.65 }
+          });
+          const url = URL.createObjectURL(blob);
+          App._previewUrls.push(url);
+          mediaHtml = '<div class="tg-media-wrap"><img src="' + escapeHtml(url) + '" alt="Stream Card Preview" /></div>';
+        } catch (e) { mediaHtml = '<div class="tg-media-wrap" style="display:flex;align-items:center;justify-content:center;color:#7d93a8;font-size:12px;">Ошибка генерации карточки</div>'; }
+      } else if (p.mediaMode === 'custom_media') {
+        if (p.customMediaFile) {
+          const rec = App.fileRecords.find(function (f) { return f.filename === p.customMediaFile; });
+          const blob = rec ? rec.blob : await getFileBlob(p.customMediaFile);
+          if (blob) {
+            const url = URL.createObjectURL(blob);
+            App._previewUrls.push(url);
+            const lower = p.customMediaFile.toLowerCase();
+            if (lower.endsWith('.mp4') || lower.endsWith('.webm') || lower.endsWith('.mov')) {
+              mediaHtml = '<div class="tg-media-wrap"><video src="' + escapeHtml(url) + '" autoplay muted loop playsinline></video></div>';
+            } else {
+              mediaHtml = '<div class="tg-media-wrap"><img src="' + escapeHtml(url) + '" alt="Custom Banner" /></div>';
+            }
+          } else {
+            mediaHtml = '<div class="tg-media-wrap" style="display:flex;align-items:center;justify-content:center;color:#7d93a8;font-size:12px;">Загрузите баннер или GIF во вкладке «Шаблон»</div>';
+          }
+        } else {
+          mediaHtml = '<div class="tg-media-wrap" style="display:flex;align-items:center;justify-content:center;color:#7d93a8;font-size:12px;">Загрузите баннер или GIF во вкладке «Шаблон»</div>';
+        }
+      } else if (p.mediaMode === 'obs_screenshot') {
+        const connected = App.obsClient && App.obsClient.connected;
+        if (connected) {
+          try {
+            const shot = await App.obsClient.captureSceneScreenshot(p.obsSceneName);
+            if (shot) {
+              const url = URL.createObjectURL(shot);
+              App._previewUrls.push(url);
+              mediaHtml = '<div class="tg-media-wrap"><img src="' + escapeHtml(url) + '" alt="OBS Scene" /></div>';
+            } else mediaHtml = placeholderObs();
+          } catch (e) { mediaHtml = placeholderObs(); }
+        } else mediaHtml = placeholderObs();
+      }
+
+      const showButtons = !isEnd || cfg.automation.keepButtonsOnEnd;
+      const kbRows = showButtons ? buildKeyboard(p.buttons) : [];
+      const kbHtml = kbRows.length > 0
+        ? '<div class="tg-inline-kb">' + kbRows.map(function (row) {
+            return '<div class="tg-kb-row" style="grid-template-columns: repeat(' + row.length + ', 1fr);">' +
+              row.map(function (b) { return '<a class="tg-kb-btn" href="' + escapeHtml(b.url) + '" target="_blank" rel="noopener noreferrer">' + escapeHtml(b.text) + '</a>'; }).join('') + '</div>';
+          }).join('') + '</div>'
+        : '';
+
+      const nowTime = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      const channelLabel = cfg.providers.telegram.chatId || ('@' + liveStreamer.toLowerCase() + '_channel');
+      const pinIcon = (!isEnd && cfg.automation.pinMessage) ? '📌 Закреплено • ' : '';
+
+      const markup =
+        '<div class="tg-preview-container">' +
+          '<div class="tg-channel-bar"><span>📢 ' + escapeHtml(channelLabel) + '</span><span>' + pinIcon + (isEnd ? 'После эфира' : 'Анонс старта') + '</span></div>' +
+          '<div class="tg-bubble">' + mediaHtml +
+            '<div class="tg-text-body">' + (htmlBody || '<span style="color:#6d869e;">Пустой текст</span>') + '</div>' +
+            '<div class="tg-meta-time"><span>👁 1.2K</span><span>' + (isEnd ? 'изменено ' : '') + nowTime + '</span></div>' +
+          '</div>' + kbHtml +
+        '</div>';
+
+      $('mobilePreviewMount').innerHTML = markup;
+      $('desktopPreviewMount').innerHTML = markup;
+      oldUrls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} });
+    }
+    function placeholderObs() {
+      return '<div class="tg-media-wrap" style="display:flex;align-items:center;justify-content:center;color:#7d93a8;font-size:11.5px;padding:12px;text-align:center;">📸 При старте эфира сюда подставится свежий скриншот сцены из OBS Studio</div>';
+    }
+
+    // ----------------------------- Render all -----------------------------
+    function renderAll() {
+      renderHeaderAndBanners();
+      renderLiveTabFields();
+      populateSettingsTab(false);
+      renderLogs();
+      refreshTelegramPreviewNow();
+    }
+
+    // ----------------------------- Event bindings -----------------------------
+    function bindEvents() {
+      const btnDismissQuick = $('btnDismissQuickSetup');
+      if (btnDismissQuick) btnDismissQuick.addEventListener('click', function () { App.quickSetupDismissed = true; $('quickSetupCard').style.display = 'none'; });
+
+      $('btnQuickConnectTg').addEventListener('click', async function () {
+        const botToken = $('inpQuickTgToken').value.trim();
+        const chatId = $('inpQuickTgChat').value.trim();
+        const apiBase = $('inpQuickTgApiBase').value.trim() || 'https://api.telegram.org';
+        const fb = $('quickSetupFeedback');
+        if (!botToken || !chatId) { fb.textContent = 'Укажите и токен бота, и @юзернейм (или ID) канала'; fb.style.color = '#f2cc60'; return; }
+        this.disabled = true;
+        fb.textContent = 'Проверяю связь с Telegram и сохраняю...'; fb.style.color = '';
+        try {
+          const payload = { enabled: true, botToken: botToken, chatId: chatId, testChatId: App.config.providers.telegram.testChatId, apiBaseUrl: apiBase, proxyUrl: '' };
+          const testRes = await tgTestConnection(Object.assign({}, App.config, { providers: Object.assign({}, App.config.providers, { telegram: payload }) }));
+          if (!testRes.ok) { fb.textContent = testRes.details; fb.style.color = '#ff7b72'; showToast('Проверьте права бота в канале', 'err'); return; }
+          App.config.providers.telegram = payload; persistConfig();
+          fb.textContent = testRes.details; fb.style.color = '#7ee787';
+          populateSettingsTab(true);
+          showToast('🎉 Telegram подключён! Панель готова к эфирам!');
+        } catch (err) { fb.textContent = err.message; fb.style.color = '#ff7b72'; showToast(err.message, 'err'); }
+        finally { this.disabled = false; }
+      });
+
+      $('btnCopyDockUrl').addEventListener('click', async function () {
+        const url = location.href;
+        try { await navigator.clipboard.writeText(url); showToast('Скопировано: ' + url); }
+        catch (e) { showToast('Адрес панели: ' + url); }
+      });
+
+      $('btnToggleDockWidth').addEventListener('click', function () {
+        document.body.classList.toggle('force-dock-only');
+        const narrow = document.body.classList.contains('force-dock-only');
+        this.textContent = narrow ? '🖥 Широкий вид' : '📐 Вид дока OBS';
+      });
+
+      document.querySelectorAll('.dock-tabs .tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const target = btn.dataset.tab;
+          App.activeTab = target;
+          document.querySelectorAll('.dock-tabs .tab-btn').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === target); });
+          document.querySelectorAll('.tab-pane').forEach(function (pane) { pane.classList.toggle('active', pane.id === 'tab-' + target); });
+        });
+      });
+
+      document.querySelectorAll('.preview-mode-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          App.previewMode = btn.dataset.mode;
+          document.querySelectorAll('.preview-mode-btn').forEach(function (b) { b.classList.toggle('active', b.dataset.mode === App.previewMode); });
+          scheduleCardPreviewRefresh();
+        });
+      });
+
+      $('chkAutopostMaster').addEventListener('change', async function (e) {
+        App.config.automation.autopostEnabled = e.target.checked; persistConfig();
+        showToast(e.target.checked ? 'Автопост при старте включён' : 'Автопост выключен');
+      });
+
+      $('selActivePreset').addEventListener('change', async function (e) {
+        App.presetDirty = false;
+        App.config.stream.activePresetId = e.target.value; persistConfig();
+        syncPresetDraftFromServer(true); renderLiveTabFields();
+        showToast('Пресет переключён');
+        scheduleCardPreviewRefresh();
+      });
+
+      $('btnApplyPresetDefaults').addEventListener('click', function () {
+        const presetId = $('selActivePreset').value;
+        const preset = App.config.presets.find(function (p) { return p.id === presetId; });
+        if (preset) {
+          App.config.stream.title = preset.defaultTitle;
+          App.config.stream.category = preset.defaultCategory;
+          persistConfig();
+          syncPresetDraftFromServer(true); renderLiveTabFields();
+          showToast('Подставлены заголовок и категория из пресета');
+          scheduleCardPreviewRefresh();
+        }
+      });
+
+      const handleStreamDraftInput = function () {
+        $('saveIndicator').textContent = 'Сохранение...';
+        scheduleCardPreviewRefresh();
+        if (App.streamSaveTimer) clearTimeout(App.streamSaveTimer);
+        App.streamSaveTimer = setTimeout(function () {
+          App.config.stream.title = $('inpStreamTitle').value;
+          App.config.stream.category = $('inpStreamCategory').value;
+          persistConfig();
+          $('saveIndicator').textContent = 'Сохранено ✓';
+        }, 380);
+      };
+      $('inpStreamTitle').addEventListener('input', handleStreamDraftInput);
+      $('inpStreamCategory').addEventListener('input', handleStreamDraftInput);
+
+      $('btnPublishNow').addEventListener('click', async function () {
+        this.disabled = true;
+        try {
+          App.config.stream.title = $('inpStreamTitle').value;
+          App.config.stream.category = $('inpStreamCategory').value;
+          persistConfig();
+          await executeStartPublish('manual');
+        } catch (err) { showToast(err.message, 'err'); }
+        finally { this.disabled = false; }
+      });
+
+      $('btnPublishTest').addEventListener('click', async function () {
+        this.disabled = true;
+        try {
+          App.config.stream.title = $('inpStreamTitle').value;
+          App.config.stream.category = $('inpStreamCategory').value;
+          persistConfig();
+          await executeStartPublish('test');
+        } catch (err) { showToast(err.message, 'err'); }
+        finally { this.disabled = false; }
+      });
+
+      $('btnEndPostNow').addEventListener('click', async function () {
+        try { await executeStreamEndAction(); showToast('Пост обновлён (завершение эфира)'); }
+        catch (err) { showToast(err.message, 'err'); }
+      });
+
+      $('btnBannerConfirm').addEventListener('click', async function () {
+        try {
+          if (App.autopilot.phase === 'cooldown_skipped') { await executeStartPublish('manual'); showToast('Анонс опубликован принудительно'); }
+          else { await confirmCountdownNow(); }
+        } catch (err) { showToast(err.message, 'err'); }
+      });
+      $('btnBannerCancel').addEventListener('click', async function () {
+        try {
+          if (App.autopilot.phase === 'cooldown_skipped') { resetCooldown(); }
+          else { cancelCountdown(); }
+        } catch (err) { showToast(err.message, 'err'); }
+      });
+
+      $('btnSimStart').addEventListener('click', function () { App.obsClient.simulated = true; App.obsClient.streaming = true; App.obsClient.streamDurationSec = 0; App.obsClient.onLog('info', 'obs', '🧪 [Симуляция] Запущен тестовый старт трансляции OBS'); App.obsClient.onStatus(); onObsStreamStarted(); });
+      $('btnSimStop').addEventListener('click', function () { const was = App.obsClient.streaming; App.obsClient.simulated = false; App.obsClient.streaming = false; App.obsClient.streamDurationSec = 0; App.obsClient.onLog('info', 'obs', '🧪 [Симуляция] Остановлен тестовый поток OBS'); App.obsClient.onStatus(); if (was) onObsStreamStopped(); });
+
+      const markPresetEdited = function () {
+        if (!App.presetDraft) return;
+        App.presetDirty = true;
+        App.presetDraft.name = $('inpPresetName').value;
+        App.presetDraft.defaultTitle = $('inpPresetDefTitle').value;
+        App.presetDraft.defaultCategory = $('inpPresetDefCat').value;
+        App.presetDraft.templateHtml = $('txtTemplateHtml').value;
+        App.presetDraft.endTemplateHtml = $('txtEndTemplateHtml').value;
+        App.presetDraft.disableWebPreview = $('chkDisableWebPreview').checked;
+        App.presetDraft.obsSceneName = $('inpObsSceneName').value;
+        App.presetDraft.customMediaFile = $('selCustomMediaFile').value;
+        App.presetDraft.autoCard = Object.assign({}, App.presetDraft.autoCard, {
+          theme: $('selCardTheme').value, badgeText: $('inpCardBadge').value, subtitleFooter: $('inpCardFooter').value, customBgFile: $('selCardBgFile').value
+        });
+        updateCharCount();
+        scheduleCardPreviewRefresh();
+      };
+      ['inpPresetName', 'inpPresetDefTitle', 'inpPresetDefCat', 'txtTemplateHtml', 'txtEndTemplateHtml', 'chkDisableWebPreview', 'inpObsSceneName', 'selCustomMediaFile', 'selCardTheme', 'inpCardBadge', 'inpCardFooter', 'selCardBgFile'].forEach(function (id) {
+        $(id).addEventListener('input', markPresetEdited);
+        $(id).addEventListener('change', markPresetEdited);
+      });
+
+      document.querySelectorAll('#mediaModeGrid .media-card').forEach(function (card) {
+        card.addEventListener('click', function () {
+          if (!App.presetDraft) return;
+          App.presetDraft.mediaMode = card.dataset.mediaMode;
+          App.presetDirty = true;
+          updateMediaModeUI(App.presetDraft.mediaMode);
+          updateCharCount();
+          scheduleCardPreviewRefresh();
+        });
+      });
+
+      document.querySelectorAll('[data-insert-token]').forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          const ta = $('txtTemplateHtml');
+          const token = chip.dataset.insertToken;
+          const start = ta.selectionStart != null ? ta.selectionStart : ta.value.length;
+          const end = ta.selectionEnd != null ? ta.selectionEnd : ta.value.length;
+          ta.value = ta.value.slice(0, start) + token + ta.value.slice(end);
+          ta.focus(); ta.selectionStart = ta.selectionEnd = start + token.length;
+          markPresetEdited();
+        });
+      });
+      document.querySelectorAll('[data-wrap-tag]').forEach(function (chip) {
+        chip.addEventListener('click', function () {
+          const ta = $('txtTemplateHtml');
+          const tag = chip.dataset.wrapTag;
+          const start = ta.selectionStart != null ? ta.selectionStart : 0;
+          const end = ta.selectionEnd != null ? ta.selectionEnd : 0;
+          const selected = ta.value.slice(start, end) || 'текст';
+          const wrapped = '<' + tag + '>' + selected + '</' + tag + '>';
+          ta.value = ta.value.slice(0, start) + wrapped + ta.value.slice(end);
+          ta.focus(); markPresetEdited();
+        });
+      });
+
+      $('buttonsEditorList').addEventListener('input', function (e) {
+        const t = e.target;
+        const idx = Number(t.dataset.btnIdx);
+        const field = t.dataset.btnField;
+        if (isNaN(idx) || !field || !App.presetDraft) return;
+        if (field === 'enabled') App.presetDraft.buttons[idx].enabled = t.checked;
+        else App.presetDraft.buttons[idx][field] = t.value;
+        App.presetDirty = true; scheduleCardPreviewRefresh();
+      });
+      $('buttonsEditorList').addEventListener('click', function (e) {
+        const del = e.target.closest('[data-btn-del]');
+        if (del && App.presetDraft) {
+          App.presetDraft.buttons.splice(Number(del.dataset.btnDel), 1);
+          App.presetDirty = true; renderButtonsEditor(); scheduleCardPreviewRefresh(); return;
+        }
+        const move = e.target.closest('[data-btn-move]');
+        if (move && App.presetDraft) {
+          const idx = Number(move.dataset.btnIdx);
+          const dir = Number(move.dataset.btnMove);
+          const ni = idx + dir;
+          if (ni >= 0 && ni < App.presetDraft.buttons.length) {
+            const tmp = App.presetDraft.buttons[idx];
+            App.presetDraft.buttons[idx] = App.presetDraft.buttons[ni];
+            App.presetDraft.buttons[ni] = tmp;
+            App.presetDirty = true; renderButtonsEditor(); scheduleCardPreviewRefresh();
+          }
+        }
+      });
+      $('btnAddInlineButton').addEventListener('click', function () {
+        if (!App.presetDraft) return;
+        App.presetDraft.buttons.push({ id: uid('btn'), enabled: true, label: '🔗 Ссылка', url: 'https://www.twitch.tv/dedworkshop', width: 'half' });
+        App.presetDirty = true; renderButtonsEditor(); scheduleCardPreviewRefresh();
+      });
+
+      const handleFileUpload = async function (fileInput, targetType) {
+        const file = fileInput.files && fileInput.files[0];
+        if (!file) return;
+        const ext = (file.name.split('.').pop() || '').toLowerCase();
+        const allowed = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp4', '.mov', '.webm'];
+        if (!allowed.includes('.' + ext)) { showToast('Неподдерживаемый формат. Разрешены: PNG, JPG, GIF, MP4, WEBP, MOV, WEBM', 'err'); fileInput.value = ''; return; }
+        const kind = kindFromExt(file.name);
+        if (!kind) { showToast('Неизвестный тип файла', 'err'); return; }
+        const base = (file.name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 40)) || 'media';
+        const filename = base + '_' + Date.now().toString(36) + '.' + ext;
+        try {
+          showToast('Загрузка файла...');
+          await idbPut('files', { filename: filename, kind: kind, mime: mimeFromExt(file.name), blob: file, sizeBytes: file.size, updatedAt: new Date().toISOString() });
+          await refreshFileRecords();
+          if (App.presetDraft) {
+            if (targetType === 'cardBg') App.presetDraft.autoCard.customBgFile = filename;
+            else { App.presetDraft.customMediaFile = filename; App.presetDraft.mediaMode = 'custom_media'; updateMediaModeUI('custom_media'); }
+            App.presetDirty = true;
+          }
+          refreshUploadedFileDropdowns();
+          scheduleCardPreviewRefresh();
+          showToast('Файл ' + filename + ' загружен!');
+        } catch (err) { showToast(err.message, 'err'); }
+        finally { fileInput.value = ''; }
+      };
+      $('fileUploadCardBg').addEventListener('change', function (e) { handleFileUpload(e.target, 'cardBg'); });
+      $('fileUploadCustomMedia').addEventListener('change', function (e) { handleFileUpload(e.target, 'custom'); });
+
+      $('btnSavePreset').addEventListener('click', async function () {
+        if (!App.presetDraft) return;
+        const preset = App.presetDraft;
+        const idx = App.config.presets.findIndex(function (p) { return p.id === preset.id; });
+        if (idx >= 0) {
+          const cur = App.config.presets[idx];
+          App.config.presets[idx] = Object.assign({}, cur, preset, { id: cur.id, autoCard: Object.assign({}, cur.autoCard, preset.autoCard), buttons: preset.buttons });
+        }
+        persistConfig();
+        App.presetDirty = false;
+        showToast('Шаблон пресета сохранён! ✓');
+        renderAll();
+      });
+
+      $('btnDuplicatePreset').addEventListener('click', function () {
+        const source = getActivePreset();
+        const newId = 'preset_' + uid('').slice(0, 10);
+        const copy = JSON.parse(JSON.stringify(source));
+        copy.id = newId; copy.name = source.name + ' (копия)';
+        App.config.presets.push(copy);
+        App.config.stream.activePresetId = newId;
+        persistConfig();
+        syncPresetDraftFromServer(true); renderLiveTabFields();
+        showToast('Создана копия пресета');
+      });
+
+      $('btnDeletePreset').addEventListener('click', function () {
+        if (App.config.presets.length <= 1) { showToast('Нельзя удалить единственный пресет', 'err'); return; }
+        const id = App.config.stream.activePresetId;
+        App.config.presets = App.config.presets.filter(function (p) { return p.id !== id; });
+        if (App.config.stream.activePresetId === id) App.config.stream.activePresetId = App.config.presets[0].id;
+        persistConfig();
+        syncPresetDraftFromServer(true); renderLiveTabFields();
+        showToast('Пресет удалён');
+      });
+
+      $('btnToggleTokenVis').addEventListener('click', function () {
+        const inp = $('inpTgBotToken');
+        const isPass = inp.type === 'password';
+        inp.type = isPass ? 'text' : 'password';
+        this.textContent = isPass ? 'Скрыть' : 'Показать';
+      });
+
+      $('inpStreamerName').addEventListener('change', async function (e) {
+        App.config.stream.streamerName = e.target.value.trim() || 'CHRDK';
+        persistConfig(); scheduleCardPreviewRefresh();
+        showToast('Никнейм канала обновлён');
+      });
+
+      const collectTelegramSettings = function () {
+        return {
+          enabled: $('chkTgEnabled').checked,
+          botToken: $('inpTgBotToken').value.trim(),
+          chatId: $('inpTgChatId').value.trim(),
+          testChatId: $('inpTgTestChatId').value.trim(),
+          apiBaseUrl: $('inpTgApiBase').value.trim() || 'https://api.telegram.org',
+          proxyUrl: ''
+        };
+      };
+
+      $('btnSaveProviders').addEventListener('click', async function () {
+        try {
+          App.config.stream.streamerName = $('inpStreamerName').value.trim() || 'CHRDK';
+          App.config.providers.telegram = collectTelegramSettings();
+          persistConfig();
+          populateSettingsTab(true);
+          renderHeaderAndBanners();
+          showToast('Настройки Telegram сохранены! ✓');
+        } catch (err) { showToast(err.message, 'err'); }
+      });
+
+      $('btnTestTelegram').addEventListener('click', async function () {
+        const out = $('tgTestResult');
+        out.textContent = 'Проверка соединения с Telegram Bot API...'; out.style.color = '';
+        try {
+          const tmpCfg = JSON.parse(JSON.stringify(App.config));
+          tmpCfg.providers.telegram = collectTelegramSettings();
+          const res = await tgTestConnection(tmpCfg);
+          out.textContent = res.details; out.style.color = res.ok ? '#7ee787' : '#f2cc60';
+          showToast(res.ok ? 'Связь с Telegram работает!' : 'Требуется внимание', res.ok ? 'ok' : 'err');
+        } catch (err) { out.textContent = err.message; out.style.color = '#ff7b72'; showToast(err.message, 'err'); }
+      });
+
+      $('btnSaveObs').addEventListener('click', async function () {
+        App.config.obs.enabled = $('chkObsEnabled').checked;
+        App.config.obs.host = $('inpObsHost').value.trim() || '127.0.0.1';
+        App.config.obs.port = Number($('inpObsPort').value) || 4455;
+        App.config.obs.password = $('inpObsPassword').value;
+        App.config.obs.secure = $('selObsProto').value === 'wss';
+        persistConfig();
+        App.obsClient.disconnect();
+        showToast('Настройки OBS WebSocket обновлены, переподключение...');
+        await App.obsClient.connect(App.config.obs);
+        renderHeaderAndBanners();
+      });
+
+      $('btnSaveAutomation').addEventListener('click', async function () {
+        App.config.automation.startDelaySeconds = clampInt($('inpStartDelay').value, 0, 120, 10);
+        App.config.automation.cooldownMinutes = clampInt($('inpCooldownMin').value, 0, 1440, 180);
+        App.config.automation.pinMessage = $('chkPinMessage').checked;
+        App.config.automation.silentPin = $('chkSilentPin').checked;
+        App.config.automation.onStreamEnd = $('selOnStreamEnd').value;
+        App.config.automation.endDelaySeconds = clampInt($('inpEndDelay').value, 0, 1800, 120);
+        App.config.automation.unpinOnEnd = $('chkUnpinOnEnd').checked;
+        App.config.automation.keepButtonsOnEnd = $('chkKeepButtonsOnEnd').checked;
+        persistConfig();
+        populateSettingsTab(true);
+        scheduleCardPreviewRefresh();
+        showToast('Правила автоматики сохранены! ✓');
+      });
+
+      $('btnResetCooldown').addEventListener('click', function () { resetCooldown(); showToast('Кулдаун сброшен'); });
+
+      $('btnClearLogs').addEventListener('click', function () {
+        App.runtime.logs = []; persistRuntime(); renderLogs(); showToast('Журнал очищен');
+      });
+
+      $('btnResetAll').addEventListener('click', async function () {
+        if (!confirm('Сбросить ВСЕ настройки, пресеты и загруженные файлы к заводским?')) return;
+        await idbDelete('kv', 'config');
+        await idbDelete('kv', 'runtime');
+        const all = await idbAll('files');
+        for (const f of all) { try { await idbDelete('files', f.filename); } catch (e) {} }
+        location.reload();
+      });
+    }
+
+    // ----------------------------- Init -----------------------------
+    async function init() {
+      App.obsClient = new ObsClient();
+      App.obsClient.onStatus = function () {
+        if (App.config) {
+          const snap = App.obsClient.getSnapshot();
+          App.obs = snap;
+          renderHeaderAndBanners();
+          // keep scene datalist fresh
+          refreshUploadedFileDropdowns();
+        }
+      };
+      App.obsClient.onLog = function (level, source, msg) { addLog(level, source, msg); };
+      App.obsClient.onStreamStarted = function () { onObsStreamStarted(); };
+      App.obsClient.onStreamStopped = function () { onObsStreamStopped(); };
+
+      // Load persisted state
+      let cfg = null, rt = null;
+      try { const r = await idbGet('kv', 'config'); cfg = r && r.value; } catch (e) {}
+      try { const r = await idbGet('kv', 'runtime'); rt = r && r.value; } catch (e) {}
+      App.config = deepDefaults(cfg);
+      App.runtime = rt ? Object.assign(createDefaultRuntime(), rt) : createDefaultRuntime();
+      if (App.runtime.activeSession && !App.runtime.activeSession.endedHandled) {
+        App.autopilot.phase = 'live_posted';
+      }
+      App.autopilot.activeSession = App.runtime.activeSession;
+      App.autopilot.lastAutopostAt = App.runtime.lastAutopostAt;
+
+      await refreshFileRecords();
+      bindEvents();
+      syncPresetDraftFromServer(true);
+      populateSettingsTab(true);
+      renderLiveTabFields();
+      renderLogs();
+      renderHeaderAndBanners();
+      scheduleCardPreviewRefresh();
+
+      addLog('info', 'system', 'Автономный CHRDK Autopost запущен (без сервера). Всё работает внутри веб-документа OBS.');
+
+      // Connect to OBS
+      if (App.config.obs.enabled) {
+        App.obsClient.connect(App.config.obs);
+      } else {
+        App.obsClient.onLog('info', 'obs', 'Подключение к OBS выключено в настройках.');
+      }
+
+      // 1s tick: stream duration + countdown
+      setInterval(function () {
+        let changed = false;
+        if (App.obsClient && App.obsClient.streaming && !App.obsClient.simulated) {
+          App.obsClient.streamDurationSec = (App.obsClient.streamDurationSec || 0) + 1;
+          changed = true;
+        } else if (App.obsClient && App.obsClient.streaming && App.obsClient.simulated) {
+          App.obsClient.streamDurationSec = (App.obsClient.streamDurationSec || 0) + 1;
+        }
+        App.obs.streamDurationSec = App.obsClient ? App.obsClient.streamDurationSec : 0;
+        // Re-render header pill + banner timer cheaply
+        renderHeaderAndBanners();
+      }, 1000);
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+    else init();
+  })();
+  </script>
+</body>
+</html>
