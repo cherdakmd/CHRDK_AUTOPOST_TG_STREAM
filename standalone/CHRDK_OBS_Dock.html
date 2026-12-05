@@ -116,6 +116,23 @@
     .status-pill.warn { color: #f2cc60; background: var(--obs-warn-soft); border-color: rgba(210, 153, 34, 0.4); }
     .status-pill.warn .dot { background: var(--obs-warn); }
     .status-pill.soon { opacity: 0.72; font-size: 10.5px; }
+    .status-pill.err { color: #ff7b72; background: rgba(248, 81, 73, 0.14); border-color: rgba(248, 81, 73, 0.45); }
+    .status-pill.err .dot { background: #f85149; }
+    .status-pill.clickable { cursor: pointer; }
+    .obs-help-card { display: none; border-color: rgba(210, 153, 34, 0.6); background: linear-gradient(180deg, rgba(210, 153, 34, 0.14), var(--obs-bg-panel)); }
+    .obs-help-card.visible { display: flex; }
+    .obs-help-card.err { border-color: rgba(248, 81, 73, 0.6); background: linear-gradient(180deg, rgba(248, 81, 73, 0.14), var(--obs-bg-panel)); }
+    .obs-help-card .obs-group-title { color: #f2cc60; }
+    .obs-help-card.err .obs-group-title { color: #ff7b72; }
+    .obs-help-steps { margin: 0; padding-left: 18px; font-size: 11.5px; line-height: 1.45; color: var(--obs-text); }
+    .obs-help-steps li { margin: 1px 0; }
+    .obs-help-steps b { color: #ffffff; }
+    .input-with-btn { display: flex; gap: 6px; }
+    .input-with-btn > .obs-input { flex: 1; min-width: 0; }
+    .conn-status { font-size: 11.5px; padding: 6px 8px; border-radius: 4px; border: 1px solid var(--obs-border); background: var(--obs-bg-input); color: var(--obs-text-muted); line-height: 1.4; }
+    .conn-status.ok { color: #7ee787; border-color: rgba(46, 160, 67, 0.4); }
+    .conn-status.warn { color: #f2cc60; border-color: rgba(210, 153, 34, 0.45); }
+    .conn-status.err { color: #ff7b72; border-color: rgba(248, 81, 73, 0.45); }
 
     .desktop-mode-toggle { display: none; }
     @media (min-width: 880px) { .desktop-mode-toggle { display: inline-flex; } }
@@ -316,6 +333,46 @@
       <div class="dock-body">
         <!-- ==================== TAB 1: ЭФИР ==================== -->
         <section id="tab-live" class="tab-pane active">
+          <div id="obsHelpCard" class="obs-group obs-help-card">
+            <div class="obs-group-header">
+              <span id="obsHelpTitle" class="obs-group-title">🔌 OBS WebSocket</span>
+              <span id="obsHelpRetry" class="hint-text"></span>
+            </div>
+            <div id="obsHelpText" class="hint-text" style="color: var(--obs-text);"></div>
+            <ol id="obsHelpSteps" class="obs-help-steps"></ol>
+            <div id="obsHelpPasswordRow" class="field" style="display: none;">
+              <label for="inpObsHelpPassword">
+                <span>Пароль сервера OBS WebSocket</span>
+                <button type="button" id="btnToggleObsHelpPass" class="chip">Показать</button>
+              </label>
+              <div class="input-with-btn">
+                <input type="password" id="inpObsHelpPassword" class="obs-input" placeholder="Вставьте пароль из OBS (Ctrl+V)" autocomplete="off" />
+                <button type="button" id="btnObsHelpConnect" class="btn btn-primary">🔌 Подключить</button>
+              </div>
+            </div>
+            <div class="btn-row">
+              <button type="button" id="btnObsHelpRetry" class="btn btn-sm btn-grow">🔄 Повторить сейчас</button>
+              <button type="button" id="btnObsHelpSettings" class="btn btn-sm btn-grow">⚙️ Хост / порт</button>
+            </div>
+          </div>
+
+          <div id="legacyWarnCard" class="obs-group obs-help-card err">
+            <div class="obs-group-header">
+              <span class="obs-group-title">⚠️ Найдена старая версия CHRDK (node.exe)</span>
+              <button type="button" id="btnDismissLegacy" class="chip" title="Скрыть">Скрыть ✕</button>
+            </div>
+            <div class="hint-text" style="color: var(--obs-text);">
+              На этом ПК всё ещё работает старый фоновый сервер CHRDK Autopost (порт 3737). Он подключается к OBS со старым паролем —
+              из-за него OBS и показывает <b>«Ошибка входа WebSocket»</b>. Новому доку он не нужен:
+            </div>
+            <ol class="obs-help-steps">
+              <li>OBS → <b>Сервис → Скрипты</b> → выберите <b>obs-autostart-chrdk.lua</b> → кнопка <b>«−»</b>.</li>
+              <li><b>Док-панели → Пользовательские док-панели браузера</b> → удалите старую панель с <b>localhost:3737</b> или <b>obs-dock-loader.html</b>.</li>
+              <li>Диспетчер задач → завершите процесс <b>node.exe</b> (или просто перезагрузите ПК).</li>
+              <li>Удалите старую папку CHRDK Autopost (v1.1.x) с .bat-файлами.</li>
+            </ol>
+          </div>
+
           <div id="quickSetupCard" class="obs-group" style="display: none; border-color: #3f67de; background: linear-gradient(180deg, rgba(40, 76, 184, 0.16), var(--obs-bg-panel));">
             <div class="obs-group-header">
               <span class="obs-group-title" style="color: #9db8ff;">👋 Быстрый старт (1 шаг)</span>
@@ -707,8 +764,12 @@
               </div>
             </div>
             <div class="field">
-              <label for="inpObsPassword">Пароль сервера OBS WebSocket (если включён)</label>
-              <input type="password" id="inpObsPassword" class="obs-input" placeholder="Оставьте пустым, если без пароля" autocomplete="off" />
+              <label for="inpObsPassword">
+                <span>Пароль сервера OBS WebSocket</span>
+                <button type="button" id="btnToggleObsPassVis" class="chip">Показать</button>
+              </label>
+              <input type="password" id="inpObsPassword" class="obs-input" placeholder="Оставьте пустым, если аутентификация выключена" autocomplete="off" />
+              <span class="hint-text">Где взять: OBS → <b>Сервис → Настройки сервера WebSocket → Показать сведения о подключении</b> → «Копировать» у поля «Пароль сервера».</span>
             </div>
             <div class="field">
               <label for="selObsProto">Протокол (wss только если включён TLS в OBS)</label>
@@ -717,7 +778,12 @@
                 <option value="wss">wss:// (защищённый TLS)</option>
               </select>
             </div>
-            <button type="button" id="btnSaveObs" class="btn">🔄 Сохранить и переподключить OBS</button>
+            <div id="obsConnStatus" class="conn-status">Состояние: —</div>
+            <button type="button" id="btnSaveObs" class="btn btn-primary">🔌 Сохранить и подключиться</button>
+            <p class="hint-text">
+              OBS показывает «Ошибка входа WebSocket», хотя здесь «Подключено»? Значит, к OBS стучится другая программа со старым паролем —
+              чаще всего старая версия CHRDK (скрипт <b>obs-autostart-chrdk.lua</b> в <b>Сервис → Скрипты</b> и процесс <b>node.exe</b>). Удалите их.
+            </p>
           </div>
 
           <div class="obs-group">
@@ -915,9 +981,68 @@
     }
 
     // ----------------------------- SHA-256 (OBS auth) -----------------------------
+    // Pure-JS SHA-256 fallback: OBS auth must work even when crypto.subtle is
+    // unavailable (non-secure contexts such as http:// LAN hosts or old CEF builds).
+    const SHA256_K = [], SHA256_H0 = [];
+    (function () {
+      let n = 2, c = 0;
+      while (c < 64) {
+        let prime = true;
+        for (let i = 2; i * i <= n; i++) { if (n % i === 0) { prime = false; break; } }
+        if (prime) {
+          if (c < 8) SHA256_H0.push((Math.pow(n, 1 / 2) % 1) * 4294967296 | 0);
+          SHA256_K.push((Math.pow(n, 1 / 3) % 1) * 4294967296 | 0);
+          c++;
+        }
+        n++;
+      }
+    })();
+    function sha256Fallback(bytes) {
+      const len = bytes.length;
+      const withPad = ((len + 9 + 63) >> 6) << 6;
+      const buf = new Uint8Array(withPad);
+      buf.set(bytes);
+      buf[len] = 0x80;
+      const bitLenHi = Math.floor(len / 0x20000000), bitLenLo = (len << 3) >>> 0;
+      const dv = new DataView(buf.buffer);
+      dv.setUint32(withPad - 8, bitLenHi);
+      dv.setUint32(withPad - 4, bitLenLo);
+      const H = SHA256_H0.slice();
+      const W = new Int32Array(64);
+      for (let off = 0; off < withPad; off += 64) {
+        for (let i = 0; i < 16; i++) W[i] = dv.getInt32(off + i * 4);
+        for (let i = 16; i < 64; i++) {
+          const w15 = W[i - 15], w2 = W[i - 2];
+          const s0 = ((w15 >>> 7) | (w15 << 25)) ^ ((w15 >>> 18) | (w15 << 14)) ^ (w15 >>> 3);
+          const s1 = ((w2 >>> 17) | (w2 << 15)) ^ ((w2 >>> 19) | (w2 << 13)) ^ (w2 >>> 10);
+          W[i] = (W[i - 16] + s0 + W[i - 7] + s1) | 0;
+        }
+        let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+        for (let i = 0; i < 64; i++) {
+          const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+          const ch = (e & f) ^ (~e & g);
+          const t1 = (h + S1 + ch + SHA256_K[i] + W[i]) | 0;
+          const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+          const maj = (a & b) ^ (a & c) ^ (b & c);
+          const t2 = (S0 + maj) | 0;
+          h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+        }
+        H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+        H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+      }
+      const out = new ArrayBuffer(32);
+      const odv = new DataView(out);
+      for (let i = 0; i < 8; i++) odv.setInt32(i * 4, H[i]);
+      return out;
+    }
     async function sha256Bytes(str) {
-      const enc = new TextEncoder();
-      return await crypto.subtle.digest('SHA-256', enc.encode(str));
+      const bytes = new TextEncoder().encode(str);
+      try {
+        if (window.crypto && window.crypto.subtle && typeof window.crypto.subtle.digest === 'function') {
+          return await window.crypto.subtle.digest('SHA-256', bytes);
+        }
+      } catch (e) { /* fall through to pure-JS implementation */ }
+      return sha256Fallback(bytes);
     }
     function bytesToB64(buf) {
       let bin = '';
@@ -1112,6 +1237,15 @@
     }
 
     // ----------------------------- OBS WebSocket v5 Client -----------------------------
+    // OBS WebSocket close codes (obs-websocket v5 WebSocketCloseCode)
+    const OBS_CLOSE = {
+      AUTH_FAILED: 4009,
+      UNSUPPORTED_RPC: 4010,
+      SESSION_INVALIDATED: 4011
+    };
+    // Backoff for "OBS is not running / server disabled" — quiet, never triggers OBS notifications.
+    const OBS_RECONNECT_STEPS_MS = [2000, 3000, 5000, 8000, 12000, 20000, 30000];
+
     function ObsClient() {
       this.ws = null;
       this.connected = false;
@@ -1120,33 +1254,75 @@
       this.reqId = 0;
       this.pending = {};
       this.settings = null;
+      this.lastError = null;      // { kind, message, at }
+      this.authBlocked = false;   // true => auto-reconnect paused until the user fixes the password
+      this.failedAttempts = 0;
+      this.nextRetryAt = 0;
+      this._reconnectTimer = null;
+      this._helloTimer = null;
       this.onStatus = function () {};
       this.onLog = function () {};
       this.onStreamStarted = function () {};
       this.onStreamStopped = function () {};
     }
     ObsClient.prototype._emitStatus = function () { this.onStatus(); };
+    ObsClient.prototype._setError = function (kind, message) {
+      this.lastError = kind ? { kind: kind, message: message || '', at: Date.now() } : null;
+    };
+    ObsClient.prototype._clearTimers = function () {
+      if (this._reconnectTimer) { clearTimeout(this._reconnectTimer); this._reconnectTimer = null; }
+      if (this._helloTimer) { clearTimeout(this._helloTimer); this._helloTimer = null; }
+      this.nextRetryAt = 0;
+    };
+    ObsClient.prototype._dropSocket = function () {
+      const old = this.ws;
+      this.ws = null;
+      if (old) {
+        old.onopen = old.onclose = old.onerror = old.onmessage = null;
+        try { old.close(1000); } catch (e) {}
+      }
+      const pend = this.pending;
+      this.pending = {};
+      Object.keys(pend).forEach(function (k) { try { pend[k].rej(new Error('Соединение с OBS закрыто')); } catch (e) {} });
+    };
 
+    // (Re)connect with fresh settings. Always resets the auth block — called when the user saves settings.
     ObsClient.prototype.connect = function (settings) {
       this.settings = Object.assign({}, settings);
       this.destroyed = false;
+      this.authBlocked = false;
+      this.failedAttempts = 0;
+      this._setError(null);
+      this._clearTimers();
+      this._dropSocket();
+      this.connected = false;
+      this.connecting = false;
       return this._connectNow();
+    };
+    // Manual "retry now" without changing settings.
+    ObsClient.prototype.retryNow = function () {
+      if (!this.settings) return Promise.resolve(false);
+      return this.connect(this.settings);
     };
     ObsClient.prototype._scheduleReconnect = function () {
       const self = this;
-      if (this.destroyed || !this.settings || !this.settings.enabled || this._reconnectTimer) return;
+      if (this.destroyed || this.authBlocked || !this.settings || !this.settings.enabled || this._reconnectTimer) return;
+      const idx = Math.min(Math.max(this.failedAttempts - 1, 0), OBS_RECONNECT_STEPS_MS.length - 1);
+      const delay = OBS_RECONNECT_STEPS_MS[idx];
+      this.nextRetryAt = Date.now() + delay;
       this._reconnectTimer = setTimeout(function () {
         self._reconnectTimer = null;
+        self.nextRetryAt = 0;
         self._connectNow();
-      }, 5000);
+      }, delay);
     };
     ObsClient.prototype._connectNow = function () {
       const self = this;
-      if (!this.settings || !this.settings.enabled || this.connecting || this.connected) return Promise.resolve(false);
+      if (!this.settings || !this.settings.enabled || this.authBlocked || this.connecting || this.connected) return Promise.resolve(false);
       this.connecting = true;
       this._emitStatus();
       const proto = this.settings.secure ? 'wss' : 'ws';
-      const host = this.settings.host || '127.0.0.1';
+      const host = String(this.settings.host || '127.0.0.1').trim().replace(/^wss?:\/\//i, '').replace(/\/+$/, '');
       const port = this.settings.port || 4455;
       const url = proto + '://' + host + ':' + port;
 
@@ -1154,43 +1330,89 @@
       try { ws = new WebSocket(url); }
       catch (e) {
         this.connecting = false;
-        this.onLog('warn', 'obs', 'Не удалось открыть WebSocket: ' + (e && e.message ? e.message : e));
+        this.failedAttempts++;
+        this._setError('bad_url', 'Не удалось открыть WebSocket ' + url + ': ' + (e && e.message ? e.message : e));
+        this.onLog('warn', 'obs', this.lastError.message);
         this._emitStatus();
         this._scheduleReconnect();
         return Promise.resolve(false);
       }
       this.ws = ws;
+      this._selfCloseKind = null;
 
       return new Promise(function (resolve) {
         let resolved = false;
         const done = function (val) { if (!resolved) { resolved = true; resolve(val); } };
+        const stale = function () { return self.ws !== ws; };
 
-        ws.onopen = function () { /* wait for Hello */ };
+        ws.onopen = function () {
+          if (stale()) return;
+          // OBS must greet us with Hello (op 0) right away; otherwise this is not an OBS WebSocket server.
+          self._helloTimer = setTimeout(function () {
+            if (stale() || self.connected) return;
+            self._selfCloseKind = 'no_hello';
+            try { ws.close(1000); } catch (e) {}
+          }, 8000);
+        };
         ws.onerror = function () { /* handled in onclose */ };
-        ws.onclose = function () {
+        ws.onclose = function (ev) {
+          if (stale()) { done(false); return; }
+          if (self._helloTimer) { clearTimeout(self._helloTimer); self._helloTimer = null; }
+          const code = ev && ev.code;
           const wasConnected = self.connected;
           self.connected = false;
           self.connecting = false;
-          if (wasConnected) {
-            self.onLog('warn', 'obs', 'Соединение с OBS Studio потеряно. Переподключение в фоне...');
-          } else if (self.settings && self.settings.enabled && !self.destroyed) {
-            self.onLog('info', 'obs', 'Ожидание OBS WebSocket (' + url + '). Убедитесь, что в OBS включён Сервис → Настройки сервера WebSocket.');
+          self.ws = null;
+          const pend = self.pending; self.pending = {};
+          Object.keys(pend).forEach(function (k) { try { pend[k].rej(new Error('Соединение с OBS закрыто')); } catch (e) {} });
+
+          if (self._selfCloseKind === 'password_required') {
+            self.authBlocked = true;
+            self._setError('password_required', 'OBS требует пароль WebSocket, а в доке он не указан.');
+            self.onLog('warn', 'obs', '🔑 OBS требует пароль WebSocket. Вставьте пароль в доке — автоподключение ждёт, чтобы OBS не показывал ошибки входа.');
+          } else if (code === OBS_CLOSE.AUTH_FAILED) {
+            self.authBlocked = true;
+            self._setError('auth_failed', 'OBS отклонил пароль WebSocket.');
+            self.onLog('error', 'obs', '⛔ Неверный пароль OBS WebSocket. Автоподключение приостановлено (чтобы OBS не спамил уведомлениями «Ошибка входа WebSocket»). Обновите пароль в доке.');
+          } else if (code === OBS_CLOSE.UNSUPPORTED_RPC) {
+            self.authBlocked = true;
+            self._setError('unsupported', 'Версия OBS WebSocket не поддерживается. Нужен OBS Studio 28+.');
+            self.onLog('error', 'obs', self.lastError.message);
+          } else if (self._selfCloseKind === 'no_hello') {
+            self.failedAttempts++;
+            self._setError('no_hello', 'По адресу ' + url + ' отвечает не OBS WebSocket (нет приветствия). Проверьте порт.');
+            self.onLog('warn', 'obs', self.lastError.message);
+          } else if (wasConnected) {
+            self.failedAttempts = 1;
+            self._setError('lost', 'Соединение с OBS потеряно.');
+            self.onLog('warn', 'obs', 'Соединение с OBS Studio потеряно (код ' + (code || '—') + '). Переподключение в фоне...');
+          } else {
+            self.failedAttempts++;
+            self._setError('unreachable', 'OBS WebSocket недоступен по адресу ' + url + '.');
+            if (self.failedAttempts === 1 || self.failedAttempts % 10 === 0) {
+              self.onLog('info', 'obs', 'Ожидание OBS WebSocket (' + url + '). Убедитесь, что OBS запущен и включён Сервис → Настройки сервера WebSocket → «Включить сервер WebSocket».');
+            }
           }
+          self._selfCloseKind = null;
           self._emitStatus();
           self._scheduleReconnect();
+          done(false);
         };
         ws.onmessage = function (ev) {
+          if (stale()) return;
           let msg;
           try { msg = JSON.parse(ev.data); } catch (e) { return; }
           const op = msg.op;
           const d = msg.d || {};
           if (op === 0) {
-            // Hello
+            if (self._helloTimer) { clearTimeout(self._helloTimer); self._helloTimer = null; }
             self._handleHello(ws, d);
           } else if (op === 2) {
-            // Identified
             self.connected = true;
             self.connecting = false;
+            self.authBlocked = false;
+            self.failedAttempts = 0;
+            self._setError(null);
             self._emitStatus();
             self._afterIdentified();
             done(true);
@@ -1209,33 +1431,30 @@
       });
     };
     ObsClient.prototype._handleHello = async function (ws, d) {
-      const self = this;
       const auth = d.authentication;
-      let authStr = null;
+      const password = String((this.settings && this.settings.password) || '');
+      let authStr;
       if (auth && auth.challenge && auth.salt) {
-        try {
-          authStr = await obsAuth(auth.salt, auth.challenge, this.settings.password || '');
-        } catch (e) {
-          this.onLog('error', 'obs', 'Не удалось вычислить хеш авторизации OBS (нужен защищённый контекст).');
+        if (!password) {
+          // Don't send an Identify that is guaranteed to fail: OBS would pop up
+          // "WebSocket authentication failure" every retry. Close quietly instead.
+          this._selfCloseKind = 'password_required';
+          try { ws.close(1000); } catch (e) {}
+          return;
         }
+        authStr = await obsAuth(auth.salt, auth.challenge, password);
       }
-      const identify = {
-        op: 1,
-        d: {
-          rpcVersion: 1,
-          eventSubscriptions: 0x7FFFFFFF,
-          authentication: authStr || undefined
-        }
-      };
+      if (this.ws !== ws) return;
+      const identify = { op: 1, d: { rpcVersion: 1, eventSubscriptions: 0x7FFFFFFF } };
+      if (authStr) identify.d.authentication = authStr;
       try { ws.send(JSON.stringify(identify)); }
-      catch (e) {
-        this.connected = false; this.connecting = false; this._emitStatus();
-      }
+      catch (e) { try { ws.close(); } catch (e2) {} }
     };
     ObsClient.prototype._afterIdentified = async function () {
       const self = this;
       try {
         const ver = await this.call('GetVersion');
+        this.obsVersion = String(ver.obsVersion || '');
         this.onLog('success', 'obs', 'Подключено к OBS Studio ' + (ver.obsVersion || '') + ' (WebSocket v' + (ver.rpcVersion || '?') + ')');
       } catch (e) {}
       try {
@@ -1299,7 +1518,9 @@
         connected: this.connected, connecting: this.connecting, streaming: this.streaming,
         simulated: Boolean(this.simulated), currentScene: this.currentScene || '', availableScenes: this.obsScenes || [],
         streamDurationSec: this.streamDurationSec || 0, obsVersion: this.obsVersion || '',
-        lastError: this.lastError || null
+        lastError: this.lastError || null, authBlocked: Boolean(this.authBlocked),
+        failedAttempts: this.failedAttempts || 0,
+        nextRetrySec: this.nextRetryAt ? Math.max(0, Math.ceil((this.nextRetryAt - Date.now()) / 1000)) : 0
       };
     };
     ObsClient.prototype.captureSceneScreenshot = async function (preferredScene) {
@@ -1319,8 +1540,8 @@
     };
     ObsClient.prototype.disconnect = function () {
       this.destroyed = true;
-      if (this._reconnectTimer) { clearTimeout(this._reconnectTimer); this._reconnectTimer = null; }
-      if (this.ws) { try { this.ws.close(); } catch (e) {} }
+      this._clearTimers();
+      this._dropSocket();
       this.connected = false; this.connecting = false;
     };
 
@@ -2081,6 +2302,185 @@
       }
     }
 
+    // ----------------------------- OBS connection guidance -----------------------------
+    const OBS_STEP_OPEN = 'В OBS откройте <b>Сервис → Настройки сервера WebSocket</b>.';
+    function describeObsState(cfg, obs) {
+      const err = obs.lastError;
+      const kind = err ? err.kind : '';
+      const addr = (cfg.obs.secure ? 'wss' : 'ws') + '://' + (cfg.obs.host || '127.0.0.1') + ':' + (cfg.obs.port || 4455);
+      if (!cfg.obs.enabled) return { level: 'off', pill: 'OBS: Выкл', status: 'Подключение к OBS выключено переключателем выше.' };
+      if (obs.connected) return { level: 'ok', pill: 'OBS: Подключён', status: '✅ Подключено к OBS Studio ' + (obs.obsVersion || '') + ' (' + addr + ')' };
+      if (kind === 'password_required') {
+        return {
+          level: 'err', pill: 'OBS: Нужен пароль', card: true, password: true,
+          title: '🔑 OBS просит пароль WebSocket',
+          text: 'В OBS включена аутентификация, а пароль в доке не указан. Автоподключение ждёт пароль — так OBS не будет показывать «Ошибка входа WebSocket».',
+          steps: [OBS_STEP_OPEN, 'Нажмите <b>«Показать сведения о подключении»</b>.', 'У поля <b>«Пароль сервера»</b> нажмите <b>«Копировать»</b>.', 'Вставьте пароль ниже и нажмите <b>«Подключить»</b>.'],
+          status: '🔑 Нужен пароль OBS WebSocket (' + addr + ').'
+        };
+      }
+      if (kind === 'auth_failed') {
+        return {
+          level: 'err', pill: 'OBS: Неверный пароль', card: true, password: true,
+          title: '⛔ Неверный пароль OBS WebSocket',
+          text: 'OBS отклонил пароль. Повторные попытки остановлены, чтобы OBS не засыпал вас уведомлениями «Ошибка входа WebSocket». Возможно, пароль в OBS был сгенерирован заново.',
+          steps: [OBS_STEP_OPEN, 'Нажмите <b>«Показать сведения о подключении»</b> → <b>«Копировать»</b> у поля «Пароль сервера».', 'Вставьте пароль ниже целиком (без пробелов) и нажмите <b>«Подключить»</b>.'],
+          status: '⛔ OBS отклонил пароль. Автоподключение на паузе до исправления пароля.'
+        };
+      }
+      if (kind === 'unsupported') {
+        return {
+          level: 'err', pill: 'OBS: Старая версия', card: true,
+          title: '⬆️ Обновите OBS Studio',
+          text: 'Нужен OBS Studio 28 или новее (встроенный OBS WebSocket v5).',
+          steps: ['Скачайте свежий OBS с <b>obsproject.com</b> и установите поверх.'],
+          status: '⬆️ OBS WebSocket этой версии не поддерживается.'
+        };
+      }
+      const retry = obs.nextRetrySec > 0 ? ('повтор через ' + obs.nextRetrySec + ' с') : (obs.connecting ? 'подключение…' : '');
+      if (kind === 'no_hello' || kind === 'bad_url') {
+        return {
+          level: 'warn', pill: 'OBS: Нет связи', card: true, retry: retry,
+          title: '🔌 По этому адресу не OBS WebSocket',
+          text: err.message,
+          steps: [OBS_STEP_OPEN, 'Сверьте <b>«Порт сервера»</b> (обычно 4455) с портом в ⚙️ Настройках дока.'],
+          status: '🔌 ' + err.message
+        };
+      }
+      // unreachable / lost / connecting — show the card only after a couple of failed tries
+      const showCard = (kind === 'unreachable' && obs.failedAttempts >= 2) || (kind === 'lost' && obs.failedAttempts >= 3);
+      return {
+        level: 'warn', pill: obs.connecting && !kind ? 'OBS: Подключение…' : 'OBS: Ожидание', card: showCard, retry: retry,
+        title: '🔌 Нет связи с OBS WebSocket',
+        text: 'Док не может достучаться до ' + addr + '. Если OBS запущен — включите встроенный сервер WebSocket:',
+        steps: [OBS_STEP_OPEN, 'Поставьте галочку <b>«Включить сервер WebSocket»</b>, порт <b>4455</b> → <b>«Применить»</b>.', 'Если стоит галочка «Включить аутентификацию» — скопируйте пароль в док (⚙️ Настройки).'],
+        status: (obs.connecting ? '⏳ Подключение к ' : '🔌 Ожидание OBS WebSocket: ') + addr + (retry ? ' — ' + retry : '')
+      };
+    }
+
+    function renderObsConnectionUi(cfg, obs) {
+      const st = describeObsState(cfg, obs);
+      const pill = $('pillObsStatus');
+      const pillText = $('pillObsText');
+      if (!obs.streaming) {
+        if (st.level === 'ok') pill.classList.add('ok');
+        else if (st.level === 'err') pill.classList.add('err');
+        else if (st.level === 'warn') pill.classList.add('warn');
+        pillText.textContent = st.pill;
+      }
+      pill.classList.toggle('clickable', Boolean(st.card));
+      pill.title = st.status || '';
+
+      const statusEl = $('obsConnStatus');
+      if (statusEl) {
+        statusEl.className = 'conn-status' + (st.level === 'ok' ? ' ok' : st.level === 'err' ? ' err' : st.level === 'warn' ? ' warn' : '');
+        statusEl.textContent = st.status || '—';
+      }
+
+      const card = $('obsHelpCard');
+      if (!card) return;
+      const visible = Boolean(st.card) && !obs.connected && !obs.streaming;
+      card.classList.toggle('visible', visible);
+      card.classList.toggle('err', st.level === 'err');
+      if (!visible) { App._obsHelpSig = ''; return; }
+      $('obsHelpRetry').textContent = st.retry || '';
+      const sig = st.title + '|' + st.text + '|' + (st.steps || []).join('|') + '|' + Boolean(st.password);
+      if (App._obsHelpSig !== sig) {
+        App._obsHelpSig = sig;
+        $('obsHelpTitle').textContent = st.title || '';
+        $('obsHelpText').textContent = st.text || '';
+        $('obsHelpSteps').innerHTML = (st.steps || []).map(function (x) { return '<li>' + x + '</li>'; }).join('');
+        $('obsHelpPasswordRow').style.display = st.password ? 'flex' : 'none';
+        $('btnObsHelpRetry').style.display = st.password ? 'none' : 'inline-flex';
+      }
+    }
+
+    // Detect the legacy Node daemon (v1.1.x) that keeps knocking on OBS with a stale password.
+    function probeLegacyDaemon() {
+      if (App.legacyDismissed || typeof fetch !== 'function') return;
+      let ctrl = null;
+      try { ctrl = new AbortController(); } catch (e) {}
+      const timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 2500);
+      fetch('http://127.0.0.1:3737/api/health', { mode: 'no-cors', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
+        .then(function () {
+          clearTimeout(timer);
+          if (App.legacyDismissed) return;
+          App.legacyDetected = true;
+          const card = $('legacyWarnCard');
+          if (card) card.classList.add('visible');
+          addLog('warn', 'system', '⚠️ Обнаружен старый фоновый сервер CHRDK (node.exe, порт 3737). Он может вызывать «Ошибка входа WebSocket» в OBS — удалите obs-autostart-chrdk.lua в Сервис → Скрипты.');
+        })
+        .catch(function () { clearTimeout(timer); });
+    }
+
+    async function applyObsPasswordAndConnect(password) {
+      App.config.obs.password = String(password || '').trim();
+      App.config.obs.enabled = true;
+      persistConfig();
+      const settingsInput = $('inpObsPassword');
+      if (settingsInput) settingsInput.value = App.config.obs.password;
+      const chk = $('chkObsEnabled'); if (chk) chk.checked = true;
+      showToast('Пароль сохранён, подключаемся к OBS...');
+      const ok = await App.obsClient.connect(App.config.obs);
+      if (ok) showToast('Подключено к OBS Studio ✓', 'ok');
+      else if (App.obsClient.lastError && App.obsClient.lastError.kind === 'auth_failed') showToast('OBS отклонил пароль — проверьте, что скопирован весь пароль', 'err');
+      renderHeaderAndBanners();
+      return ok;
+    }
+
+    function bindObsConnectionUi() {
+      const togglePass = function (btnId, inpId) {
+        const btn = $(btnId), inp = $(inpId);
+        if (!btn || !inp) return;
+        btn.addEventListener('click', function () {
+          const isPass = inp.type === 'password';
+          inp.type = isPass ? 'text' : 'password';
+          btn.textContent = isPass ? 'Скрыть' : 'Показать';
+        });
+      };
+      togglePass('btnToggleObsHelpPass', 'inpObsHelpPassword');
+      togglePass('btnToggleObsPassVis', 'inpObsPassword');
+
+      const helpConnect = async function () {
+        const inp = $('inpObsHelpPassword');
+        const val = inp.value.trim();
+        if (!val) { showToast('Вставьте пароль из OBS', 'err'); inp.focus(); return; }
+        const btn = $('btnObsHelpConnect');
+        btn.disabled = true;
+        try { if (await applyObsPasswordAndConnect(val)) inp.value = ''; }
+        finally { btn.disabled = false; }
+      };
+      $('btnObsHelpConnect').addEventListener('click', helpConnect);
+      $('inpObsHelpPassword').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); helpConnect(); } });
+      $('inpObsPassword').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('btnSaveObs').click(); } });
+
+      $('btnObsHelpRetry').addEventListener('click', function () {
+        if (!App.config.obs.enabled) { App.config.obs.enabled = true; persistConfig(); const c = $('chkObsEnabled'); if (c) c.checked = true; }
+        App.obsClient.connect(App.config.obs);
+        showToast('Пробуем подключиться к OBS...');
+      });
+      const goSettings = function () {
+        const btn = document.querySelector('.dock-tabs .tab-btn[data-tab="settings"]');
+        if (btn) btn.click();
+        const target = $('inpObsHost');
+        if (target && target.scrollIntoView) target.scrollIntoView({ block: 'center' });
+      };
+      $('btnObsHelpSettings').addEventListener('click', goSettings);
+      $('pillObsStatus').addEventListener('click', function () {
+        if (!this.classList.contains('clickable')) return;
+        const liveBtn = document.querySelector('.dock-tabs .tab-btn[data-tab="live"]');
+        if (liveBtn) liveBtn.click();
+        const card = $('obsHelpCard');
+        if (card && card.scrollIntoView) card.scrollIntoView({ block: 'start' });
+        const inp = $('inpObsHelpPassword');
+        if (inp && $('obsHelpPasswordRow').style.display !== 'none') inp.focus();
+      });
+      $('btnDismissLegacy').addEventListener('click', function () {
+        App.legacyDismissed = true;
+        $('legacyWarnCard').classList.remove('visible');
+      });
+    }
+
     function renderHeaderAndBanners() {
       const cfg = App.config;
       const obs = App.obsClient ? App.obsClient.getSnapshot() : App.obs;
@@ -2097,9 +2497,8 @@
       if (obs.streaming) {
         pillObs.classList.add('live');
         pillObsText.textContent = (obs.simulated ? 'ТЕСТ ' : '') + 'В ЭФИРЕ ' + formatDuration(obs.streamDurationSec);
-      } else if (obs.connected) { pillObs.classList.add('ok'); pillObsText.textContent = 'OBS: Подключён'; }
-      else if (!cfg.obs.enabled) { pillObsText.textContent = 'OBS: Выкл'; }
-      else { pillObs.classList.add('warn'); pillObsText.textContent = 'OBS: Ожидание'; }
+      }
+      renderObsConnectionUi(cfg, obs);
 
       const tgStat = ps.find(function (p) { return p.id === 'telegram'; });
       const pillTg = $('pillTgStatus');
@@ -2775,12 +3174,18 @@
         App.config.obs.enabled = $('chkObsEnabled').checked;
         App.config.obs.host = $('inpObsHost').value.trim() || '127.0.0.1';
         App.config.obs.port = Number($('inpObsPort').value) || 4455;
-        App.config.obs.password = $('inpObsPassword').value;
+        App.config.obs.password = $('inpObsPassword').value.trim();
         App.config.obs.secure = $('selObsProto').value === 'wss';
         persistConfig();
-        App.obsClient.disconnect();
-        showToast('Настройки OBS WebSocket обновлены, переподключение...');
-        await App.obsClient.connect(App.config.obs);
+        if (!App.config.obs.enabled) {
+          App.obsClient.disconnect();
+          showToast('Подключение к OBS выключено');
+          renderHeaderAndBanners();
+          return;
+        }
+        showToast('Настройки OBS WebSocket сохранены, подключаемся...');
+        const ok = await App.obsClient.connect(App.config.obs);
+        if (ok) showToast('Подключено к OBS Studio ✓', 'ok');
         renderHeaderAndBanners();
       });
 
@@ -2845,6 +3250,7 @@
 
       await refreshFileRecords();
       bindEvents();
+      bindObsConnectionUi();
       syncPresetDraftFromServer(true);
       populateSettingsTab(true);
       renderLiveTabFields();
@@ -2860,6 +3266,7 @@
       } else {
         App.obsClient.onLog('info', 'obs', 'Подключение к OBS выключено в настройках.');
       }
+      setTimeout(probeLegacyDaemon, 1500);
 
       // 1s tick: stream duration + countdown
       setInterval(function () {
