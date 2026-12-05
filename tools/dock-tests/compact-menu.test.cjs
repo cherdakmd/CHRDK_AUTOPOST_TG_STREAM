@@ -95,7 +95,7 @@ test('ten themed styles supplement the three legacy styles', () => {
   const { dom, document } = dock();
   const select = document.getElementById('selCardTheme');
   const values = [...select.options].map(x => x.value);
-  assert.equal(values.length, 13); assert.equal(new Set(values).size, 13);
+  assert.equal(values.length, 14); assert.equal(new Set(values).size, 14); assert.ok(values.includes("auto"));
   for (const value of ['chrdk_dark', 'cyber_violet', 'minimal_ember', 'game_cs', 'game_minecraft', 'life_irl', 'life_cooking', 'game_gta', 'game_dota', 'game_valorant', 'game_fortnite', 'game_horror', 'game_racing']) {
     assert.ok(values.includes(value), value);
   }
