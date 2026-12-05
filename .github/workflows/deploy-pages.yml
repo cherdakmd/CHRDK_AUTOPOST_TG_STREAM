@@ -1,4 +1,4 @@
-name: Deploy Standalone OBS Dock to GitHub Pages
+name: Deploy CHRDK OBS Dock to GitHub Pages
 
 on:
   push:
@@ -24,18 +24,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare static site
+      - name: Build static site (HTML only, no executables)
         run: |
-          # Ensure both possible Pages roots serve the self-contained dock.
-          cp CHRDK_OBS_Dock.html index.html
-          mkdir -p docs
-          cp CHRDK_OBS_Dock.html docs/index.html
-          touch .nojekyll
+          set -e
+          mkdir -p _site/assets
+          cp CHRDK_OBS_Dock.html _site/index.html
+          cp CHRDK_OBS_Dock.html _site/CHRDK_OBS_Dock.html
+          cp -r docs/assets/. _site/assets/ 2>/dev/null || true
+          touch _site/.nojekyll
+          # Offline archive: only the HTML dock + text instructions.
+          (cd standalone && zip -q -r ../_site/CHRDK_OBS_Dock_offline.zip CHRDK_OBS_Dock.html *.txt)
+          ls -la _site
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: '.'
+          path: _site
 
       - name: Deploy to GitHub Pages
         id: deployment
