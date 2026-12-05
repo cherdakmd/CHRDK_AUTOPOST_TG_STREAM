@@ -15,7 +15,8 @@ function setup(realDB = null) {
       idbPut = async function (store, item) { storage[item.id] = JSON.parse(JSON.stringify(item)); };
       idbDelete = async function (store, id) { delete storage[id]; };
     }
-    window.Q = { App, storage, postQueueTick, postQueueLoad, onObsStreamStopped, executeStartPublish, tgRequest, testWebSocketPost, createDefaultConfig, createDefaultRuntime,
+    window.Q = { App, storage, postQueueTick, postQueueLoad, onObsStreamStopped, executeStartPublish, tgRequest, testWebSocketPost, createDefaultConfig, createDefaultRuntime, resolveCardTheme,
+      setTwitchFetch: function(fn) { twitchFetchInfo = fn; },
       setRoute: function (fn) { tgEnsureRoute = fn; }, setSend: function (fn) { tgPublishStreamStart = fn; },
       setMedia: function (fn) { resolveMediaAttachment = fn; }, setFetchOnce: function (fn) { tgFetchOnce = fn; },
       setProbe: function (fn) { tgProbeRoutes = fn; }, setMtCall: function (fn) { tgMtCall = fn; }, setMtAvailable: function (fn) { tgMtAvailable = fn; } };
@@ -131,4 +132,28 @@ test('real IndexedDB preserves waiting and converts interrupted sending to uncer
   const restarted = setup(db); await restarted.t.postQueueLoad(); assert.equal(restarted.t.App.postQueue.state, 'uncertain');
   let calls = 0; restarted.t.setSend(async () => { calls++; }); await restarted.t.postQueueTick(); assert.equal(calls, 0);
   pending.resolve(); await work; second.dom.window.close(); restarted.dom.window.close();
+});
+
+
+test('auto publication chooses the Twitch category before preparing media without mutating preset', async () => {
+  const { dom, t } = setup(); const p = t.App.config.presets[0]; p.autoCard.theme = 'auto';
+  t.App.config.twitch.autoFetch = true; t.App.config.twitch.channel = 'test_channel';
+  t.App.config.stream.category = 'Dota 2'; t.App.config.stream.title = 'Old';
+  t.setTwitchFetch(async () => ({login:'test_channel',title:'New',category:'Minecraft',categoryAvailable:true}));
+  t.setRoute(async () => 'ok'); let style;
+  t.setMedia(async preset => { style = t.resolveCardTheme(preset.autoCard.theme, t.App.config.stream.category); return null; });
+  t.setSend(async () => ({chatId:'@test_channel',messageId:42,hasMedia:false}));
+  const result = await t.executeStartPublish('auto');
+  assert.equal(result.ok, true); assert.equal(style, 'game_minecraft'); assert.equal(p.autoCard.theme, 'auto');
+  dom.window.close();
+});
+
+test('failed Twitch category retains current dock category for auto selection', async () => {
+  const { dom, t } = setup(); t.App.config.presets[0].autoCard.theme = 'auto';
+  t.App.config.twitch.autoFetch = true; t.App.config.twitch.channel = 'test_channel'; t.App.config.stream.category = 'Dota 2';
+  t.setTwitchFetch(async () => ({login:'test_channel',title:'New',category:'',categoryAvailable:false}));
+  t.setRoute(async () => 'ok'); let style;
+  t.setMedia(async preset => { style = t.resolveCardTheme(preset.autoCard.theme, t.App.config.stream.category); return null; });
+  t.setSend(async () => ({chatId:'@test_channel',messageId:42,hasMedia:false}));
+  await t.executeStartPublish('auto'); assert.equal(style, 'game_dota'); dom.window.close();
 });
