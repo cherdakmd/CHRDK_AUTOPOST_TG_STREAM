@@ -74,7 +74,8 @@ OBS и Bot API, через который док публикует посты, 
 Решение — своё бесплатное зеркало API (2 минуты, ничего не ставится на ПК):
   1. В доке нажмите «📋 Код зеркала» (карточка на вкладке «Эфир»
      или ⚙️ Настройки → 🌐 Зеркало API).
-  2. dash.cloudflare.com → Workers & Pages → Create Worker → Deploy →
+  2. dash.cloudflare.com → Create app (или Compute → Workers & Pages) →
+     Start with Hello World! → Deploy →
      Edit code → удалите всё → вставьте код → Deploy.
   3. Скопируйте адрес https://….workers.dev, вставьте в док → «Проверить».
      Плашка станет «TG: Готов • зеркало».

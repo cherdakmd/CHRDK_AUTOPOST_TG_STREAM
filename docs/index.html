@@ -366,7 +366,7 @@
               помогают только приложению Telegram — браузер OBS через них не ходит. Нужно своё бесплатное зеркало API (2 минуты, без программ):
             </div>
             <ol class="obs-help-steps">
-              <li><b>«📋 Код зеркала»</b> → <b>dash.cloudflare.com</b> → Workers &amp; Pages → Create Worker → Deploy.</li>
+              <li><b>«📋 Код зеркала»</b> → <b>dash.cloudflare.com</b> → <b>Create app</b> (или меню <b>Compute → Workers &amp; Pages</b>) → <b>Start with Hello World!</b> → <b>Deploy</b>.</li>
               <li><b>Edit code</b> → удалите всё → вставьте код → <b>Deploy</b>.</li>
               <li>Вставьте адрес <code>https://….workers.dev</code> сюда:</li>
             </ol>
@@ -740,7 +740,7 @@
                 </div>
                 <ol class="obs-help-steps">
                   <li>Нажмите <b>«📋 Скопировать код зеркала»</b> ниже.</li>
-                  <li>Откройте <b>dash.cloudflare.com</b> (бесплатная регистрация по e-mail) → <b>Workers &amp; Pages</b> → <b>Create</b> → <b>Create Worker</b> («Hello World») → <b>Deploy</b>.</li>
+                  <li>Откройте <b>dash.cloudflare.com</b> (бесплатная регистрация по e-mail) → кнопка <b>Create app</b> на главной (или меню <b>Compute → Workers &amp; Pages → Create application</b>) → <b>Start with Hello World!</b> → <b>Deploy</b>. Если Cloudflare попросит придумать поддомен <code>workers.dev</code> — впишите любой ник.</li>
                   <li>Нажмите <b>Edit code</b>, удалите всё в редакторе, вставьте код (Ctrl+V) → <b>Deploy</b>.</li>
                   <li>Скопируйте адрес вида <code>https://имя.ваш-ник.workers.dev</code>, вставьте в поле ниже → <b>«Проверить связь»</b> → <b>«Сохранить ТГ»</b>.</li>
                 </ol>
@@ -1768,9 +1768,15 @@ export default { fetch: handleRequest };
       const endpoint = base + '/bot' + token + '/' + method;
       const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
       const t = setTimeout(function () { if (ctrl) ctrl.abort(); }, timeoutMs);
+      // Методы без параметров (getMe и т.п.) шлём простым GET: сервер Bot API отклоняет ПУСТУЮ
+      // multipart-форму ответом «400 Bad Request: unexpected end of request content» (не JSON).
+      const hasParams = Object.keys(params || {}).some(function (k) { return params[k] !== undefined && params[k] !== null; });
+      const init = hasParams
+        ? { method: 'POST', body: buildFormData(params), signal: ctrl ? ctrl.signal : undefined, cache: 'no-store' }
+        : { method: 'GET', signal: ctrl ? ctrl.signal : undefined, cache: 'no-store' };
       let res;
       try {
-        res = await fetch(endpoint, { method: 'POST', body: buildFormData(params || {}), signal: ctrl ? ctrl.signal : undefined, cache: 'no-store' });
+        res = await fetch(endpoint, init);
       } catch (err) {
         clearTimeout(t);
         if (err && err.name === 'AbortError') throw tgNetError('timeout', 'нет ответа за ' + Math.round(timeoutMs / 1000) + ' с (соединение зависло — похоже на блокировку/замедление)', base);
@@ -1788,7 +1794,8 @@ export default { fetch: handleRequest };
       let data = null;
       try { data = JSON.parse(text); } catch (e) { data = null; }
       if (!data || typeof data.ok !== 'boolean') {
-        throw tgNetError('bad_mirror', 'по адресу отвечает не Telegram Bot API (HTTP ' + res.status + '). Проверьте адрес зеркала', base);
+        const snippet = String(text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140);
+        throw tgNetError('bad_mirror', 'ответ не в формате Telegram Bot API (HTTP ' + res.status + (snippet ? ': «' + snippet + '»' : '') + '). Проверьте адрес зеркала', base);
       }
       if (!data.ok) {
         const e = new Error('Telegram API (' + method + '): ' + (data.description || ('HTTP ' + res.status)));
