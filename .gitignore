@@ -1,12 +1,6 @@
 node_modules/
-dist/
-runtime/
-release/
+_site/
 *.zip
-data/config.json
-data/runtime.json
-data/uploads/*
-!data/uploads/.gitkeep
 *.log
 .env
 Unselected files/

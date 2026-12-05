@@ -1,0 +1,46 @@
+name: Deploy CHRDK OBS Dock to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build static site (HTML only, no executables)
+        run: |
+          set -e
+          mkdir -p _site/assets
+          cp CHRDK_OBS_Dock.html _site/index.html
+          cp CHRDK_OBS_Dock.html _site/CHRDK_OBS_Dock.html
+          cp -r docs/assets/. _site/assets/ 2>/dev/null || true
+          touch _site/.nojekyll
+          # Offline archive: only the HTML dock + text instructions.
+          (cd standalone && zip -q -r ../_site/CHRDK_OBS_Dock_offline.zip CHRDK_OBS_Dock.html *.txt)
+          ls -la _site
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
