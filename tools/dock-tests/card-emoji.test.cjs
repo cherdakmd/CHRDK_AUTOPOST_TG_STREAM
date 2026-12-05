@@ -100,3 +100,23 @@ test('custom background overrides embedded art; missing custom falls back to the
   drawn.length = 0; input.settings.customBgFile = 'missing.jpg'; await t.drawCard(canvas, input);
   assert.deepEqual(drawn, [t.CARD_BACKGROUNDS.game_minecraft]); dom.window.close();
 });
+
+test('thematic backgrounds use a smooth seam-covering fade; custom backgrounds keep their original gradient', async () => {
+  const { dom, t } = setup(); const gradients = [];
+  dom.window.URL.createObjectURL = () => 'blob:custom'; dom.window.URL.revokeObjectURL = () => {};
+  const ctx = { font: '', measureText: text => ({ width:text.length * 15 }),
+    createLinearGradient(...coordinates) { const g = { coordinates, stops: [], addColorStop(...args) { this.stops.push(args); } }; gradients.push(g); return g; },
+    createRadialGradient() { return { addColorStop() {} }; }, fillText() {}, drawImage() {}, fillRect() {},
+    beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {}, arc() {}, arcTo() {}, closePath() {}, save() {}, restore() {}, roundRect() {} };
+  const canvas = { getContext: () => ctx };
+  const input = { title: 'Test', category: 'Minecraft', settings: { theme:'auto' } };
+  await t.drawCard(canvas, input);
+  assert.deepEqual(gradients[0].coordinates, [0, 0, 1280, 0]);
+  assert.deepEqual(gradients[0].stops.map(s => s[0]), [0, 0.5, 0.6, 0.8, 1]);
+  assert.equal(gradients[0].stops[1][1], 'rgba(7, 9, 14, 0.96)');
+  gradients.length = 0; t.App.fileRecords = [{filename:'own.jpg',blob:new dom.window.Blob(['x'])}]; input.settings.customBgFile = 'own.jpg';
+  await t.drawCard(canvas, input);
+  assert.deepEqual(gradients[0].coordinates, [0, 0, 1152, 0]);
+  assert.deepEqual(gradients[0].stops.map(s => s[0]), [0, 0.65, 1]);
+  dom.window.close();
+});
