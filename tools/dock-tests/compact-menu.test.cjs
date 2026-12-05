@@ -12,13 +12,13 @@ function dock() {
     persistConfig = function () {}; persistRuntime = function () {};
     renderHeaderAndBanners = function () {}; scheduleCardPreviewRefresh = function () {};
     showToast = function () {};
-    window.menuTest = { App, createDefaultConfig, createDefaultRuntime, bindEvents, bindObsConnectionUi, bindTelegramRouteUi, populateSettingsTab, showMirrorCode };
+    window.menuTest = { App, createDefaultConfig, createDefaultRuntime, bindEvents, bindObsConnectionUi, bindTelegramRouteUi, bindTestPostUi, populateSettingsTab, showMirrorCode };
   `);
   const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://example.test/' });
   const t = dom.window.menuTest; assert.ok(t);
   t.App.config = t.createDefaultConfig(); t.App.runtime = t.createDefaultRuntime();
   t.App.obsClient = { connected: false, streaming: false, getSnapshot() { return { connected: false, streaming: false }; }, connect() {} };
-  t.bindEvents(); t.bindObsConnectionUi(); t.bindTelegramRouteUi(); t.populateSettingsTab(true);
+  t.bindEvents(); t.bindObsConnectionUi(); t.bindTelegramRouteUi(); t.bindTestPostUi(); t.populateSettingsTab(true);
   return { dom, t, document: dom.window.document };
 }
 
@@ -65,5 +65,39 @@ test('settings keep user edits while opening and closing sections', () => {
   profile.open = false; profile.open = true; assert.equal(input.value, 'my_channel');
   const check = document.getElementById('chkTgEnabled'); const original = check.checked;
   document.getElementById('settingsTelegram').open = true; check.click(); assert.notEqual(check.checked, original);
+  dom.window.close();
+});
+
+test('live and template tabs have accessible expandable sections and keep alerts visible', () => {
+  const { dom, document } = dock();
+  const groups = { liveAutomation: 'chkAutopostMaster', liveDetails: 'inpStreamTitle', liveManual: 'btnPublishTest', livePreview: 'mobilePreviewMount',
+    presetManagement: 'inpPresetName', presetMedia: 'selCardTheme', presetText: 'txtTemplateHtml', presetButtons: 'btnAddInlineButton' };
+  for (const [sectionId, controlId] of Object.entries(groups)) {
+    const section = document.getElementById(sectionId); assert.equal(section.tagName, 'DETAILS');
+    assert.equal(section.open, false); assert.ok(section.contains(document.getElementById(controlId)));
+    section.querySelector('summary').click(); assert.equal(section.open, true);
+  }
+  assert.equal(document.getElementById('postQueueBox').closest('details'), null);
+  assert.equal(document.getElementById('activeSessionBox').closest('details'), null);
+  assert.equal(document.getElementById('btnSavePreset').closest('details'), null);
+  dom.window.close();
+});
+
+test('first-run wizard opens the collapsed test controls', () => {
+  const { dom, document } = dock();
+  document.getElementById('btnWizOpenTest').click();
+  assert.equal(document.getElementById('liveManual').open, true);
+  assert.equal(document.getElementById('testPostPanel').classList.contains('open'), true);
+  dom.window.close();
+});
+
+test('ten themed styles supplement the three legacy styles', () => {
+  const { dom, document } = dock();
+  const select = document.getElementById('selCardTheme');
+  const values = [...select.options].map(x => x.value);
+  assert.equal(values.length, 13); assert.equal(new Set(values).size, 13);
+  for (const value of ['chrdk_dark', 'cyber_violet', 'minimal_ember', 'game_cs', 'game_minecraft', 'life_irl', 'life_cooking', 'game_gta', 'game_dota', 'game_valorant', 'game_fortnite', 'game_horror', 'game_racing']) {
+    assert.ok(values.includes(value), value);
+  }
   dom.window.close();
 });

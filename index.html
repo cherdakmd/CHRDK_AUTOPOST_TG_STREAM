@@ -226,6 +226,8 @@
     .settings-section { background: var(--obs-bg-panel); border: 1px solid var(--obs-border); border-radius: var(--radius-md); min-width: 0; }
     .settings-section > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; color: var(--obs-text); font-size: 12px; font-weight: 700; user-select: none; }
     .settings-section > summary::-webkit-details-marker { display: none; }
+    .settings-section .section-state { margin-left: auto; color: var(--obs-text-muted); font-size: 11px; font-weight: 600; }
+    .settings-section .section-state.enabled { color: #7ee787; }
     .settings-section > summary::after { content: '▾'; color: var(--obs-text-muted); flex: none; }
     .settings-section[open] > summary { border-bottom: 1px solid var(--obs-border); }
     .settings-section[open] > summary::after { content: '▴'; }
@@ -508,6 +510,8 @@
             </div>
           </div>
 
+          <details id="liveAutomation" class="settings-section ">
+            <summary>⚡ Автопост <span id="liveAutoState" class="section-state"></span></summary>
           <div class="obs-group">
             <div class="toggle-row">
               <div class="toggle-info">
@@ -520,7 +524,10 @@
               </label>
             </div>
           </div>
+          </details>
 
+          <details id="liveDetails" class="settings-section ">
+            <summary>🔴 Параметры эфира</summary>
           <div class="obs-group">
             <div class="obs-group-header">
               <span class="obs-group-title">Параметры сегодняшнего эфира</span>
@@ -563,7 +570,10 @@
             </div>
             <div id="twitchLiveHint" class="hint-text" style="display:none; margin-top:-2px;"></div>
           </div>
+          </details>
 
+          <details id="liveManual" class="settings-section ">
+            <summary>📤 Ручное управление и тест</summary>
           <div class="obs-group">
             <div class="obs-group-header">
               <span class="obs-group-title">Ручное управление</span>
@@ -625,6 +635,9 @@
               <div id="testPostStatus" class="test-status info"></div>
             </div>
 
+          </div>
+          </details>
+
             <div id="postQueueBox" style="display:none; padding:8px; border:1px solid var(--obs-border); border-radius:6px;">
               <div id="postQueueStatus" class="hint-text" style="white-space:pre-wrap;"></div>
               <button type="button" id="btnCancelPostQueue" class="btn btn-sm">Отменить ожидание</button>
@@ -637,7 +650,6 @@
                 🏁 Завершить / обновить пост в канале сейчас
               </button>
             </div>
-          </div>
 
           <details class="obs-details">
             <summary>🧪 Симулятор OBS (проверка автоматики без запуска стрима)</summary>
@@ -650,6 +662,8 @@
             </div>
           </details>
 
+          <details id="livePreview" class="settings-section inline-mobile-preview">
+            <summary>👁 Предпросмотр поста</summary>
           <div class="obs-group inline-mobile-preview">
             <div class="obs-group-header">
               <span class="obs-group-title">Предпросмотр поста в Telegram</span>
@@ -660,10 +674,14 @@
             </div>
             <div id="mobilePreviewMount"></div>
           </div>
+          </details>
+
         </section>
 
         <!-- ==================== TAB 2: ШАБЛОН ==================== -->
         <section id="tab-preset" class="tab-pane">
+          <details id="presetManagement" class="settings-section">
+            <summary>🎨 Управление пресетом</summary>
           <div class="obs-group">
             <div class="obs-group-header">
               <span class="obs-group-title">Управление пресетом</span>
@@ -689,7 +707,10 @@
               </div>
             </div>
           </div>
+          </details>
 
+          <details id="presetMedia" class="settings-section">
+            <summary>🖼 Обложка и медиа</summary>
           <div class="obs-group">
             <div class="obs-group-header">
               <span class="obs-group-title">Обложка / Медиа в посте</span>
@@ -722,6 +743,16 @@
                     <option value="chrdk_dark">CHRDK Studio Dark</option>
                     <option value="cyber_violet">Cyber Violet (Twitch)</option>
                     <option value="minimal_ember">Minimal Ember (Action)</option>
+                    <option value="game_cs">CS2 — Тактический шутер</option>
+                    <option value="game_minecraft">Minecraft — Пиксельный мир</option>
+                    <option value="life_irl">IRL — Камера и общение</option>
+                    <option value="life_cooking">Еда и готовка — Кухня</option>
+                    <option value="game_gta">GTA — Ночной город</option>
+                    <option value="game_dota">Dota 2 — Арена</option>
+                    <option value="game_valorant">Valorant — Неон и тактика</option>
+                    <option value="game_fortnite">Fortnite — Буря</option>
+                    <option value="game_horror">Хоррор — Тёмный эфир</option>
+                    <option value="game_racing">Гонки — Скорость</option>
                   </select>
                 </div>
                 <div class="field">
@@ -730,6 +761,10 @@
                 </div>
               </div>
 
+              <div id="cardStylePreviewBox" class="field" style="display:none;">
+                <span class="hint-text">Предпросмотр карточки — сохраните пресет, чтобы использовать стиль в постах.</span>
+                <img id="cardStylePreview" alt="Предпросмотр выбранного стиля карточки" style="display:block; width:100%; max-width:400px; height:auto; border:1px solid var(--obs-border); border-radius:5px;" />
+              </div>
               <div class="field">
                 <label for="inpCardFooter">Нижняя подпись на карточке</label>
                 <input type="text" id="inpCardFooter" class="obs-input" placeholder="TWITCH • YOUTUBE • VK VIDEO LIVE" />
@@ -787,7 +822,10 @@
               </div>
             </div>
           </div>
+          </details>
 
+          <details id="presetText" class="settings-section">
+            <summary>✏️ Текст поста</summary>
           <div class="obs-group">
             <div class="obs-group-header">
               <span class="obs-group-title">Текст анонса (Telegram HTML)</span>
@@ -813,7 +851,10 @@
               <span class="hint-text">Используется, если в настройках выбрано «Менять текст поста после окончания эфира».</span>
             </details>
           </div>
+          </details>
 
+          <details id="presetButtons" class="settings-section">
+            <summary>🔘 Кнопки под постом</summary>
           <div class="obs-group">
             <div class="obs-group-header">
               <span class="obs-group-title">Инлайн-кнопки под постом</span>
@@ -821,6 +862,7 @@
             </div>
             <div id="buttonsEditorList" class="buttons-editor-list"></div>
           </div>
+          </details>
 
           <button id="btnSavePreset" class="btn btn-primary" style="width: 100%;">
             💾 Сохранить изменения пресета
@@ -3452,7 +3494,7 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
   ============================================================================ */
   (function () {
     'use strict';
-    const APP_VERSION = '2.0.0-beta.5';
+    const APP_VERSION = '2.0.0-beta.6';
     const DEFAULT_STREAMER = 'Стример';
 
     // ----------------------------- Utilities -----------------------------
@@ -4815,6 +4857,82 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       }
     };
 
+    // Десять автономных тематических стилей: без внешних картинок, загрузок и логотипов игр.
+    function gameCardPalette(start, mid, end, primary, secondary, accent, light, motif) {
+      return { bgStart: start, bgMid: mid, bgEnd: end, glowPrimary: primary, glowSecondary: secondary,
+        accent: accent, accentSoft: hexA(accent, 0.18), badgeBg: primary, badgeText: '#ffffff',
+        cardBorder: hexA(accent, 0.28), categoryBg: hexA(accent, 0.16),
+        categoryBorder: hexA(accent, 0.48), categoryText: light, footerText: '#bac3cc', motif: motif };
+    }
+    Object.assign(CARD_PALETTES, {
+      game_cs:        gameCardPalette('#10160f', '#27251a', '#0b100e', '#b56c28', '#6f8b56', '#e5ab5a', '#ffe1ac', 'crosshair'),
+      game_minecraft: gameCardPalette('#0b1910', '#1c3520', '#09120c', '#43864a', '#98724c', '#86cf68', '#d5f7b6', 'pixels'),
+      life_irl:       gameCardPalette('#20101b', '#3d2134', '#130d1b', '#b74374', '#7865c4', '#f19ec1', '#ffe0ec', 'camera'),
+      life_cooking:   gameCardPalette('#20130d', '#3c291b', '#160e0a', '#b65f27', '#a68d54', '#f4b768', '#ffe5b8', 'cooking'),
+      game_gta:       gameCardPalette('#150e23', '#38203e', '#090b19', '#a83b80', '#3985c2', '#ff91c3', '#ffe0f1', 'city'),
+      game_dota:      gameCardPalette('#1b0c0c', '#391916', '#0e090a', '#a83e2f', '#c48a46', '#ee7956', '#ffd8c5', 'runes'),
+      game_valorant:  gameCardPalette('#10141f', '#2b1a2b', '#0a0e19', '#ca4655', '#54a6b0', '#ff818d', '#ffe0e2', 'chevrons'),
+      game_fortnite:  gameCardPalette('#11132d', '#272653', '#0c0c1d', '#7658c8', '#39a8c4', '#b49cff', '#e8dfff', 'storm'),
+      game_horror:    gameCardPalette('#100d16', '#261a29', '#08080e', '#8a303b', '#606588', '#e68183', '#ffe0e1', 'eye'),
+      game_racing:    gameCardPalette('#09151a', '#172a31', '#080e13', '#167c91', '#d07b27', '#60cce0', '#d8faff', 'speed')
+    });
+
+    function drawThemeMotif(ctx, palette) {
+      if (!palette.motif) return; // старые стили не меняем
+      ctx.save();
+      ctx.beginPath(); ctx.rect(830, 145, 365, 430); ctx.clip();
+      ctx.strokeStyle = palette.accent; ctx.fillStyle = palette.accent;
+      ctx.globalAlpha = 0.22; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      const line = function (points, close) {
+        ctx.beginPath(); ctx.moveTo(points[0][0], points[0][1]);
+        for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
+        if (close) ctx.closePath(); ctx.stroke();
+      };
+      if (palette.motif === 'crosshair') {
+        ctx.beginPath(); ctx.arc(1030, 360, 108, 0, Math.PI * 2); ctx.stroke();
+        line([[1030, 205], [1030, 280]]); line([[1030, 440], [1030, 515]]);
+        line([[875, 360], [950, 360]]); line([[1110, 360], [1185, 360]]);
+        ctx.beginPath(); ctx.arc(1030, 360, 8, 0, Math.PI * 2); ctx.fill();
+      } else if (palette.motif === 'pixels') {
+        for (let x = 0; x < 5; x++) for (let y = 0; y < 5; y++) {
+          if ((x + y) % 3 !== 0) ctx.fillRect(880 + x * 57, 225 + y * 57, 43, 43);
+        }
+        ctx.globalAlpha = 0.38;
+        line([[880, 510], [880, 453], [937, 453], [937, 396], [994, 396], [994, 339], [1051, 339], [1051, 282], [1108, 282]]);
+      } else if (palette.motif === 'camera') {
+        roundRect(ctx, 875, 238, 296, 226, 34); ctx.stroke();
+        ctx.beginPath(); ctx.arc(1023, 352, 64, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(1134, 271, 9, 0, Math.PI * 2); ctx.fill();
+        line([[925, 238], [945, 208], [1012, 208], [1032, 238]]);
+      } else if (palette.motif === 'cooking') {
+        line([[910, 345], [1147, 345], [1125, 460], [932, 460], [910, 345]], true);
+        line([[895, 329], [1162, 329]]); line([[973, 295], [970, 273], [985, 250], [984, 228]]);
+        line([[1022, 295], [1019, 273], [1034, 250], [1033, 228]]);
+        line([[1071, 295], [1068, 273], [1083, 250], [1082, 228]]);
+      } else if (palette.motif === 'city') {
+        line([[850, 490], [850, 355], [901, 355], [901, 292], [956, 292], [956, 409], [1005, 409], [1005, 246], [1064, 246], [1064, 342], [1128, 342], [1128, 490]]);
+        for (let x = 915; x < 1120; x += 35) for (let y = 360; y < 460; y += 32) ctx.fillRect(x, y, 8, 12);
+        line([[850, 502], [1168, 502]]);
+      } else if (palette.motif === 'runes') {
+        line([[1020, 205], [1144, 335], [1020, 490], [896, 335]], true);
+        line([[1020, 245], [1105, 335], [1020, 450], [935, 335]], true);
+        line([[947, 280], [1096, 389]]); line([[1095, 280], [947, 389]]);
+      } else if (palette.motif === 'chevrons') {
+        line([[875, 230], [1013, 390], [1150, 230]]); line([[875, 330], [1013, 490], [1150, 330]]);
+        line([[930, 220], [1013, 315], [1095, 220]]);
+      } else if (palette.motif === 'storm') {
+        line([[1050, 205], [940, 365], [1025, 365], [980, 505], [1134, 315], [1040, 315]], true);
+        ctx.beginPath(); ctx.arc(1030, 355, 160, Math.PI * 1.05, Math.PI * 1.8); ctx.stroke();
+      } else if (palette.motif === 'eye') {
+        ctx.beginPath(); ctx.moveTo(870, 355); ctx.quadraticCurveTo(1025, 215, 1180, 355); ctx.quadraticCurveTo(1025, 495, 870, 355); ctx.stroke();
+        ctx.beginPath(); ctx.arc(1025, 355, 57, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(1025, 355, 20, 0, Math.PI * 2); ctx.fill();
+      } else if (palette.motif === 'speed') {
+        for (let i = 0; i < 5; i++) line([[900 + i * 35, 220], [1040 + i * 35, 365], [900 + i * 35, 510]]);
+      }
+      ctx.restore();
+    }
+
     function cleanCardText(input) {
       return String(input == null ? '' : input).replace(/\s+/g, ' ').trim();
     }
@@ -4923,6 +5041,9 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
         for (let x = 0; x <= W; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
         for (let y = 0; y <= H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
       }
+
+      // Фоновый знак стиля виден и со своим фоном; текст и поля остаются поверх.
+      drawThemeMotif(ctx, palette);
 
       // Outer frame
       ctx.strokeStyle = palette.cardBorder; ctx.lineWidth = 2;
@@ -6425,6 +6546,7 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       $('btnWizCheckChat').addEventListener('click', setupCheckChat);
       $('btnWizOpenTest').addEventListener('click', function () {
         App.config.test.target = 'dm'; persistConfig();
+        const manual = $('liveManual'); if (manual) manual.open = true;
         const panel = $('testPostPanel');
         if (panel && !panel.classList.contains('open')) $('btnPublishTest').click();
         try { renderTestPanel(); } catch (e) {}
@@ -6508,6 +6630,8 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
 
       const chkMaster = $('chkAutopostMaster');
       if (document.activeElement !== chkMaster) chkMaster.checked = Boolean(cfg.automation.autopostEnabled);
+      const autoState = $('liveAutoState');
+      if (autoState) { autoState.textContent = cfg.automation.autopostEnabled ? 'Вкл' : 'Выкл'; autoState.classList.toggle('enabled', Boolean(cfg.automation.autopostEnabled)); }
       $('autopostStatusSub').textContent = cfg.automation.autopostEnabled
         ? ('Включён • буфер ' + cfg.automation.startDelaySeconds + ' сек • анти-спам ' + cfg.automation.cooldownMinutes + ' мин')
         : 'Автоматическая отправка выключена (доступна ручная кнопка)';
@@ -6750,8 +6874,10 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       const cfg = App.config;
       const p = App.presetDraft;
       if (!p) return;
-      const oldUrls = App._previewUrls || [];
-      App._previewUrls = [];
+      // Результат старой асинхронной отрисовки не должен перезаписать новый выбор.
+      const seq = App._previewSeq = (App._previewSeq || 0) + 1;
+      const nextUrls = [];
+      let cardStyleUrl = '';
       const liveStreamer = ($('inpStreamerName') && $('inpStreamerName').value.trim()) || cfg.stream.streamerName || DEFAULT_STREAMER;
       const liveTitle = $('inpStreamTitle') ? $('inpStreamTitle').value : cfg.stream.title;
       const liveCategory = $('inpStreamCategory') ? $('inpStreamCategory').value : cfg.stream.category;
@@ -6767,7 +6893,7 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
             settings: { theme: p.autoCard.theme || 'chrdk_dark', badgeText: p.autoCard.badgeText || 'В ЭФИРЕ', subtitleFooter: p.autoCard.subtitleFooter || '', customBgFile: p.autoCard.customBgFile || '', dimOpacity: p.autoCard.dimOpacity != null ? p.autoCard.dimOpacity : 0.65 }
           });
           const url = URL.createObjectURL(blob);
-          App._previewUrls.push(url);
+          nextUrls.push(url); cardStyleUrl = url;
           mediaHtml = '<div class="tg-media-wrap"><img src="' + escapeHtml(url) + '" alt="Stream Card Preview" /></div>';
         } catch (e) { mediaHtml = '<div class="tg-media-wrap" style="display:flex;align-items:center;justify-content:center;color:#7d93a8;font-size:12px;">Ошибка генерации карточки</div>'; }
       } else if (p.mediaMode === 'custom_media') {
@@ -6776,7 +6902,7 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
           const blob = rec ? rec.blob : await getFileBlob(p.customMediaFile);
           if (blob) {
             const url = URL.createObjectURL(blob);
-            App._previewUrls.push(url);
+            nextUrls.push(url);
             const lower = p.customMediaFile.toLowerCase();
             if (lower.endsWith('.mp4') || lower.endsWith('.webm') || lower.endsWith('.mov')) {
               mediaHtml = '<div class="tg-media-wrap"><video src="' + escapeHtml(url) + '" autoplay muted loop playsinline></video></div>';
@@ -6796,13 +6922,25 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
             const shot = await App.obsClient.captureSceneScreenshot(p.obsSceneName);
             if (shot) {
               const url = URL.createObjectURL(shot);
-              App._previewUrls.push(url);
+              nextUrls.push(url);
               mediaHtml = '<div class="tg-media-wrap"><img src="' + escapeHtml(url) + '" alt="OBS Scene" /></div>';
             } else mediaHtml = placeholderObs();
           } catch (e) { mediaHtml = placeholderObs(); }
         } else mediaHtml = placeholderObs();
       }
 
+      if (seq !== App._previewSeq) {
+        nextUrls.forEach(function (u) { try { URL.revokeObjectURL(u); } catch (e) {} });
+        return;
+      }
+      const oldUrls = App._previewUrls || [];
+      App._previewUrls = nextUrls;
+      const cardStyleBox = $('cardStylePreviewBox');
+      if (cardStyleBox) {
+        cardStyleBox.style.display = cardStyleUrl ? 'flex' : 'none';
+        if (cardStyleUrl) $('cardStylePreview').src = cardStyleUrl;
+        else $('cardStylePreview').removeAttribute('src');
+      }
       const showButtons = !isEnd || cfg.automation.keepButtonsOnEnd;
       const kbRows = showButtons ? buildKeyboard(p.buttons) : [];
       const kbHtml = kbRows.length > 0
