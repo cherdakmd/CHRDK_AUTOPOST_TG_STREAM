@@ -133,6 +133,18 @@
     .conn-status.ok { color: #7ee787; border-color: rgba(46, 160, 67, 0.4); }
     .conn-status.warn { color: #f2cc60; border-color: rgba(210, 153, 34, 0.45); }
     .conn-status.err { color: #ff7b72; border-color: rgba(248, 81, 73, 0.45); }
+    .test-panel { display: none; flex-direction: column; gap: 8px; padding: 8px; border: 1px dashed var(--obs-border-strong); border-radius: 6px; background: var(--obs-bg-input); }
+    .test-panel.open { display: flex; }
+    .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+    .seg-btn { appearance: none; border: 1px solid var(--obs-border); background: var(--obs-bg-elevated); color: var(--obs-text-muted); font-size: 11px; padding: 6px 4px; border-radius: 4px; cursor: pointer; line-height: 1.2; }
+    .seg-btn:hover { background: var(--obs-btn-hover); color: var(--obs-text); }
+    .seg-btn.active { background: var(--obs-primary-soft); border-color: #3f67de; color: #ffffff; font-weight: 600; }
+    .test-row { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--obs-text); }
+    .test-row input[type="checkbox"] { margin: 0; }
+    .test-row .obs-input, .test-row .obs-select { padding: 3px 5px; font-size: 11px; width: auto; }
+    .test-status { font-size: 11.5px; line-height: 1.45; white-space: pre-line; }
+    .test-status a { color: #79a6ff; }
+    .test-status.ok { color: #7ee787; } .test-status.err { color: #ff7b72; } .test-status.info { color: var(--obs-text-muted); }
 
     .desktop-mode-toggle { display: none; }
     @media (min-width: 880px) { .desktop-mode-toggle { display: inline-flex; } }
@@ -487,9 +499,55 @@
               <button id="btnPublishNow" class="btn btn-primary btn-grow">
                 📤 Опубликовать сейчас
               </button>
-              <button id="btnPublishTest" class="btn" title="Отправить проверочный пост (без закрепа и без включения кулдауна)">
-                🧪 Тест
+              <button id="btnPublishTest" class="btn" title="Тестовый пост: в личку, тест-чат или канал — без кулдауна и без влияния на эфир">
+                🧪 Тест ▾
               </button>
+            </div>
+
+            <div id="testPostPanel" class="test-panel">
+              <div class="obs-group-header">
+                <span class="obs-group-title" style="color: #9db8ff;">🧪 Тестовый пост</span>
+                <button type="button" id="btnTestPanelClose" class="chip" title="Свернуть">✕</button>
+              </div>
+              <div class="hint-text">Отправляет точно такой же пост, как при старте эфира (текст, карточка, кнопки), но <b>не включает кулдаун</b> и не трогает пост текущего эфира.</div>
+
+              <div class="field">
+                <label>Куда отправить</label>
+                <div class="seg" id="testTargetSeg">
+                  <button type="button" class="seg-btn" data-target="dm">📩 Мне в личку</button>
+                  <button type="button" class="seg-btn" data-target="chat">💬 Тест-чат</button>
+                  <button type="button" class="seg-btn" data-target="channel">📢 В канал</button>
+                </div>
+              </div>
+
+              <div id="testDmBox" class="field">
+                <div class="test-row" style="justify-content: space-between;">
+                  <span id="testDmStatus" class="hint-text">Личка не привязана</span>
+                  <button type="button" id="btnTestLinkDm" class="btn btn-sm">🔗 Привязать</button>
+                </div>
+                <div id="testDmLinkBox" class="hint-text" style="display: none; color: var(--obs-text);"></div>
+              </div>
+
+              <div id="testChatBox" class="field" style="display: none;">
+                <input type="text" id="inpTestChatInline" class="obs-input" placeholder="ID тест-чата/группы: -100… или @username" />
+                <span class="hint-text">Добавьте бота в этот чат. Это то же поле, что «Тестовый чат ID» в ⚙️ Настройках.</span>
+              </div>
+
+              <div id="testChannelWarn" class="hint-text" style="display: none; color: #f2cc60;">⚠️ Пост увидят подписчики канала (с уведомлением). Рекомендуем включить автоудаление ниже.</div>
+
+              <label class="test-row"><input type="checkbox" id="chkTestDemoFinal" /> Показать финал эфира через
+                <select id="selTestDemoSec" class="obs-select"><option value="10">10 с</option><option value="15">15 с</option><option value="30">30 с</option><option value="60">1 мин</option></select>
+              </label>
+              <label class="test-row"><input type="checkbox" id="chkTestAutoDelete" /> Удалить тестовый пост через
+                <select id="selTestDeleteSec" class="obs-select"><option value="30">30 с</option><option value="60">1 мин</option><option value="120">2 мин</option><option value="300">5 мин</option></select>
+              </label>
+              <label class="test-row"><input type="checkbox" id="chkTestPin" /> Закрепить (проверить право на закреп)</label>
+
+              <div class="btn-row">
+                <button type="button" id="btnTestSend" class="btn btn-primary btn-grow">🧪 Отправить тестовый пост</button>
+                <button type="button" id="btnTestCancel" class="btn" style="display: none;" title="Отменить запланированные финал и удаление">⏹ Оставить как есть</button>
+              </div>
+              <div id="testPostStatus" class="test-status info"></div>
             </div>
 
             <div id="activeSessionBox" style="display: none; padding-top: 4px; border-top: 1px solid var(--obs-border);">
@@ -726,8 +784,8 @@
             </div>
 
             <div class="field">
-              <label for="inpTgTestChatId">Тестовый чат ID (необязательно, для кнопки «Тест»)</label>
-              <input type="text" id="inpTgTestChatId" class="obs-input" placeholder="Пусто = отправлять тест в основной канал" />
+              <label for="inpTgTestChatId">Тестовый чат ID (для режима «💬 Тест-чат» в 🧪 Тест)</label>
+              <input type="text" id="inpTgTestChatId" class="obs-input" placeholder="-100… или @username (необязательно)" />
             </div>
 
             <details id="tgMirrorDetails" class="obs-details" style="padding: 6px 8px;">
@@ -1288,6 +1346,8 @@ export default { fetch: handleRequest };
           vk: { enabled: false, accessToken: '', groupId: '' },
           max: { enabled: false, botToken: '', chatId: '' }
         },
+        // Тестовый пост: куда слать и как проверять финал, не трогая кулдаун и активную сессию эфира.
+        test: { target: 'dm', dmChatId: '', dmName: '', autoDeleteSec: 60, demoFinal: true, demoFinalSec: 15, pin: false },
         presets: presets
       };
     }
@@ -1304,6 +1364,7 @@ export default { fetch: handleRequest };
         stream: Object.assign({}, d.stream, config.stream || {}),
         obs: Object.assign({}, d.obs, config.obs || {}),
         automation: Object.assign({}, d.automation, config.automation || {}),
+        test: Object.assign({}, d.test, config.test || {}),
         providers: {
           telegram: Object.assign({}, d.providers.telegram, (config.providers || {}).telegram || {}),
           vk: Object.assign({}, d.providers.vk, (config.providers || {}).vk || {}),
@@ -1724,7 +1785,8 @@ export default { fetch: handleRequest };
       activeOkAt: 0,
       lastProbe: null,     // { at, results: [{ base, ok, ms, kind, message }] }
       unreachable: false,  // все маршруты недоступны (показываем подсказку на вкладке «Эфир»)
-      lastError: null
+      lastError: null,
+      probeSeq: 0          // номер последней проверки: результат устаревшей проверки игнорируется
     };
 
     function tgNormalizeBase(raw) {
@@ -1813,10 +1875,15 @@ export default { fetch: handleRequest };
       const token = normalizeToken(tg.botToken);
       if (!token) return Promise.reject(new Error('Не указан Bot Token для Telegram в настройках'));
       const routes = tgRouteList(tg);
+      const seq = ++TgNet.probeSeq;
+      const isLatest = function () { return seq === TgNet.probeSeq; };
       return new Promise(function (resolve) {
         const results = routes.map(function (base) { return { base: base, ok: false, pending: true }; });
         let settled = false, left = routes.length;
         const finishAll = function () {
+          // Пока шла эта проверка, могла стартовать новая (например, с только что добавленным зеркалом).
+          // Тогда общее состояние не трогаем — иначе старый результат «нет связи» затрёт свежий «всё ок».
+          if (!isLatest()) { if (!settled) { settled = true; resolve(results); } return; }
           TgNet.lastProbe = { at: Date.now(), results: results };
           const okRoutes = results.filter(function (r) { return r.ok; });
           if (okRoutes.length) {
@@ -1842,9 +1909,11 @@ export default { fetch: handleRequest };
             left--;
             if (!waitAll && !settled && results[i].ok) {
               settled = true;
-              TgNet.activeBase = base; TgNet.activeOkAt = Date.now();
-              TgNet.unreachable = false; TgNet.lastError = null;
-              try { renderHeaderAndBanners(); } catch (e) {}
+              if (isLatest()) {
+                TgNet.activeBase = base; TgNet.activeOkAt = Date.now();
+                TgNet.unreachable = false; TgNet.lastError = null;
+                try { renderHeaderAndBanners(); } catch (e) {}
+              }
               resolve(results.slice());
             }
             if (left === 0) finishAll();
@@ -1867,7 +1936,7 @@ export default { fetch: handleRequest };
       if (routes.length === 1 && !forceProbe) return routes[0];
       const results = await tgProbeRoutes(config, false);
       const ok = results.filter(function (r) { return r.ok; })[0];
-      if (!ok) throw tgNetError('unreachable', TgNet.lastError, '');
+      if (!ok) throw tgNetError('unreachable', TgNet.lastError || tgUnreachableMessage(config.providers.telegram, results), '');
       return ok.base;
     }
 
@@ -1942,7 +2011,9 @@ export default { fetch: handleRequest };
           } else {
             rights = ' ⚠️ Бот не администратор канала — добавьте его в админы с правом публикации и закрепления.';
           }
-        } catch (e) {}
+        } catch (e) {
+          rights = ' ⚠️ Права бота проверить не удалось (' + e.message + ') — убедитесь, что он администратор с правом публикации и закрепления.';
+        }
         return { ok: true, details: 'Бот @' + me.username + ' подключён, канал «' + label + '» виден.' + rights + via };
       } catch (err) {
         return { ok: false, details: 'Бот @' + me.username + ' работает, но канал (' + chatId + ') недоступен: убедитесь, что бот добавлен в администраторы канала. (' + err.message + ')' + via };
@@ -1977,7 +2048,7 @@ export default { fetch: handleRequest };
       }
 
       let pinned = false;
-      if (payload.pinMessage && !payload.targetChatOverride) {
+      if (payload.pinMessage) {
         try {
           await tgRequest(config, 'pinChatMessage', { chat_id: chatId, message_id: sent.message_id, disable_notification: payload.silentPin });
           pinned = true;
@@ -2925,6 +2996,291 @@ export default { fetch: handleRequest };
       $('inpTgHelpMirror').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); saveMirror(); } });
     }
 
+    // ----------------------------- Test post -----------------------------
+    // Тестовый пост = настоящий пост пресета, но в личку / тест-чат / канал, без кулдауна и без активной сессии эфира.
+    const TestPost = { active: null, linking: null, ticker: null };
+    const TEST_END_ACTION_LABEL = { edit: 'текст сменится на «Стрим завершён»', delete: 'пост удалится', none: 'текст не меняется (только открепление)' };
+
+    function tgMessageLink(chatId, messageId) {
+      const id = String(chatId || '');
+      if (/^@[A-Za-z0-9_]{4,}$/.test(id)) return 'https://t.me/' + id.slice(1) + '/' + messageId;
+      const m = id.match(/^-100(\d+)$/);
+      if (m) return 'https://t.me/c/' + m[1] + '/' + messageId;
+      return '';
+    }
+    function setTestStatus(html, kind) {
+      const el = $('testPostStatus');
+      if (!el) return;
+      el.className = 'test-status ' + (kind || 'info');
+      el.innerHTML = html;
+    }
+    function renderTestPanel() {
+      const t = App.config.test;
+      const tg = App.config.providers.telegram;
+      document.querySelectorAll('#testTargetSeg .seg-btn').forEach(function (b) { b.classList.toggle('active', b.dataset.target === t.target); });
+      $('testDmBox').style.display = t.target === 'dm' ? 'flex' : 'none';
+      $('testChatBox').style.display = t.target === 'chat' ? 'flex' : 'none';
+      $('testChannelWarn').style.display = t.target === 'channel' ? 'block' : 'none';
+      $('testDmStatus').innerHTML = t.dmChatId
+        ? '✅ Привязано: <b>' + escapeHtml(t.dmName || 'вы') + '</b> (ID ' + escapeHtml(String(t.dmChatId)) + ')'
+        : 'Личка не привязана — нажмите «Привязать»';
+      const linkBtn = $('btnTestLinkDm');
+      linkBtn.textContent = TestPost.linking ? '⏹ Отменить' : (t.dmChatId ? '🔄 Перепривязать' : '🔗 Привязать');
+      const setIfIdle = function (id, fn) { const el = $(id); if (el && document.activeElement !== el) fn(el); };
+      setIfIdle('inpTestChatInline', function (el) { el.value = tg.testChatId || ''; });
+      setIfIdle('chkTestDemoFinal', function (el) { el.checked = Boolean(t.demoFinal); });
+      setIfIdle('selTestDemoSec', function (el) { el.value = String(t.demoFinalSec || 15); });
+      setIfIdle('chkTestAutoDelete', function (el) { el.checked = Number(t.autoDeleteSec) > 0; });
+      setIfIdle('selTestDeleteSec', function (el) { el.value = String(Number(t.autoDeleteSec) > 0 ? t.autoDeleteSec : 60); });
+      setIfIdle('chkTestPin', function (el) { el.checked = Boolean(t.pin); });
+    }
+    function resolveTestTarget() {
+      const cfg = App.config, t = cfg.test, tg = cfg.providers.telegram;
+      if (t.target === 'dm') {
+        if (!t.dmChatId) throw new Error('Сначала привяжите личку: нажмите «🔗 Привязать» и отправьте боту /start.');
+        return { override: String(t.dmChatId), label: 'вам в личку', isChannel: false };
+      }
+      if (t.target === 'chat') {
+        const id = normalizeChatId(tg.testChatId);
+        if (!id) throw new Error('Укажите ID тест-чата (бот должен быть добавлен в этот чат).');
+        return { override: id, label: 'в тест-чат ' + id, isChannel: false };
+      }
+      const main = normalizeChatId(tg.chatId);
+      if (!main) throw new Error('Не указан основной канал в ⚙️ Настройках.');
+      return { override: undefined, label: 'в канал ' + main, isChannel: true };
+    }
+
+    function clearTestTimers() {
+      const a = TestPost.active;
+      if (a && a.timers) a.timers.forEach(function (x) { clearTimeout(x); });
+      if (a) a.timers = [];
+      if (TestPost.ticker) { clearInterval(TestPost.ticker); TestPost.ticker = null; }
+      $('btnTestCancel').style.display = 'none';
+    }
+    function renderTestStatus() {
+      const a = TestPost.active;
+      if (!a) return;
+      const now = Date.now();
+      const lines = [];
+      lines.push('✅ Тестовый пост отправлен ' + escapeHtml(a.target.label) + (a.link ? ' — <a href="' + escapeHtml(a.link) + '" target="_blank" rel="noopener">открыть</a>' : '') + (a.ref.pinned ? ' 📌' : ''));
+      if (a.finalAt) {
+        if (a.finalState === 'done') lines.push('🏁 Финал показан: ' + escapeHtml(TEST_END_ACTION_LABEL[a.endAction] || a.endAction) + ' ✓');
+        else if (a.finalState === 'error') lines.push('❌ Финал не удался: ' + escapeHtml(a.finalError || ''));
+        else if (a.finalState === 'cancelled') lines.push('⏹ Финал отменён');
+        else lines.push('🏁 Через ' + Math.max(0, Math.ceil((a.finalAt - now) / 1000)) + ' с — финал как после эфира: ' + escapeHtml(TEST_END_ACTION_LABEL[a.endAction] || a.endAction));
+      }
+      if (a.deleteAt) {
+        if (a.deleteState === 'done') lines.push('🗑 Тестовый пост удалён ✓');
+        else if (a.deleteState === 'error') lines.push('❌ Удалить не удалось: ' + escapeHtml(a.deleteError || ''));
+        else if (a.deleteState === 'cancelled') lines.push('⏹ Пост оставлен как есть');
+        else lines.push('🗑 Удаление через ' + Math.max(0, Math.ceil((a.deleteAt - now) / 1000)) + ' с');
+      }
+      (a.notes || []).forEach(function (n) { lines.push(escapeHtml(n)); });
+      const hasError = a.finalState === 'error' || a.deleteState === 'error' || (a.notes && a.notes.length);
+      setTestStatus(lines.join('<br>'), hasError ? 'err' : 'ok');
+      const pending = (a.finalAt && !a.finalState) || (a.deleteAt && !a.deleteState);
+      $('btnTestCancel').style.display = pending ? 'inline-flex' : 'none';
+      if (!pending && TestPost.ticker) { clearInterval(TestPost.ticker); TestPost.ticker = null; }
+    }
+
+    async function runTestPost() {
+      const btn = $('btnTestSend');
+      if (TestPost.active) clearTestTimers();
+      TestPost.active = null;
+      const cfg = App.config, t = cfg.test;
+      let target;
+      try { target = resolveTestTarget(); }
+      catch (e) { setTestStatus(escapeHtml(e.message), 'err'); return; }
+      if (!cfg.providers.telegram.enabled) { setTestStatus('Telegram выключен в ⚙️ Настройках.', 'err'); return; }
+      cfg.stream.title = $('inpStreamTitle').value;
+      cfg.stream.category = $('inpStreamCategory').value;
+      persistConfig();
+      btn.disabled = true;
+      setTestStatus('⏳ Готовлю пост и отправляю ' + escapeHtml(target.label) + '…', 'info');
+      const preset = getActivePreset();
+      const ctx = { streamer: cfg.stream.streamerName, title: cfg.stream.title, category: cfg.stream.category };
+      try {
+        let media = null;
+        try { media = await resolveMediaAttachment(preset); }
+        catch (e) { autopilotLog('warn', 'autopilot', '[ТЕСТ] Медиа не подготовлено: ' + (e && e.message ? e.message : e)); }
+        const ref = await tgPublishStreamStart(cfg, {
+          textHtml: renderTemplateHtml(preset.templateHtml, ctx), media: media, buttons: preset.buttons,
+          disableWebPreview: preset.disableWebPreview, pinMessage: Boolean(t.pin), silentPin: true,
+          targetChatOverride: target.override
+        });
+        const sentAt = Date.now();
+        const a = {
+          ref: ref, target: target, link: tgMessageLink(ref.chatId, ref.messageId), sentAt: sentAt, timers: [], notes: [],
+          endAction: cfg.automation.onStreamEnd, finalAt: 0, finalState: '', deleteAt: 0, deleteState: ''
+        };
+        if (t.pin && !ref.pinned) a.notes.push('⚠️ Закрепить не удалось — дайте боту право «Закреплять сообщения» (в канале — «Редактировать чужие сообщения»).');
+        const demoMs = (Number(t.demoFinalSec) || 15) * 1000;
+        if (t.demoFinal) a.finalAt = sentAt + demoMs;
+        const delSec = Number(t.autoDeleteSec) || 0;
+        if (delSec > 0 && !(t.demoFinal && a.endAction === 'delete')) {
+          a.deleteAt = sentAt + Math.max(delSec * 1000, t.demoFinal ? demoMs + 8000 : 0);
+        }
+        TestPost.active = a;
+        autopilotLog('success', 'telegram', '[ТЕСТ] Пост отправлен ' + target.label + ' (msg #' + ref.messageId + ')' + (ref.pinned ? ' + закреп 📌' : ''));
+        showToast('🧪 Тестовый пост отправлен!', 'ok');
+
+        if (a.finalAt) {
+          a.timers.push(setTimeout(async function () {
+            if (TestPost.active !== a || a.finalState) return;
+            try {
+              await tgHandleStreamEnd(cfg, {
+                ref: ref, action: a.endAction, unpin: cfg.automation.unpinOnEnd,
+                endTextHtml: renderTemplateHtml(preset.endTemplateHtml, ctx), buttons: preset.buttons,
+                keepButtons: cfg.automation.keepButtonsOnEnd, disableWebPreview: preset.disableWebPreview
+              });
+              a.finalState = 'done';
+              if (a.endAction === 'delete') { a.deleteAt = 0; }
+              autopilotLog('success', 'telegram', '[ТЕСТ] Финал показан: ' + (TEST_END_ACTION_LABEL[a.endAction] || a.endAction));
+            } catch (e) {
+              a.finalState = 'error'; a.finalError = e && e.message ? e.message : String(e);
+              autopilotLog('error', 'telegram', '[ТЕСТ] Финал не удался: ' + a.finalError);
+            }
+            renderTestStatus();
+          }, a.finalAt - sentAt));
+        }
+        if (a.deleteAt) {
+          a.timers.push(setTimeout(async function () {
+            if (TestPost.active !== a || a.deleteState || !a.deleteAt) return;
+            try {
+              await tgRequest(cfg, 'deleteMessage', { chat_id: ref.chatId, message_id: Number(ref.messageId) });
+              a.deleteState = 'done';
+              autopilotLog('info', 'telegram', '[ТЕСТ] Тестовый пост #' + ref.messageId + ' удалён.');
+            } catch (e) {
+              a.deleteState = 'error'; a.deleteError = e && e.message ? e.message : String(e);
+              autopilotLog('error', 'telegram', '[ТЕСТ] Не удалось удалить тестовый пост: ' + a.deleteError);
+            }
+            renderTestStatus();
+          }, a.deleteAt - sentAt));
+        }
+        renderTestStatus();
+        if (a.finalAt || a.deleteAt) TestPost.ticker = setInterval(renderTestStatus, 1000);
+      } catch (e) {
+        const msg = e && e.message ? e.message : String(e);
+        let hint = '';
+        if (/chat not found/i.test(msg)) hint = target.override ? '\nБот не видит этот чат: отправьте боту /start (личка) или добавьте его в чат.' : '\nБот не видит канал: добавьте его в администраторы.';
+        else if (/bot was blocked/i.test(msg)) hint = '\nВы заблокировали бота в Telegram — разблокируйте и нажмите «Привязать» снова.';
+        else if (/not enough rights|have no rights/i.test(msg)) hint = '\nУ бота нет права публиковать — включите его в настройках администратора.';
+        setTestStatus('❌ ' + escapeHtml(msg + hint), 'err');
+        autopilotLog('error', 'telegram', '[ТЕСТ] Ошибка: ' + msg);
+      } finally { btn.disabled = false; }
+    }
+    function cancelTestPending() {
+      const a = TestPost.active;
+      if (!a) return;
+      if (a.finalAt && !a.finalState) a.finalState = 'cancelled';
+      if (a.deleteAt && !a.deleteState) a.deleteState = 'cancelled';
+      clearTestTimers();
+      renderTestStatus();
+    }
+
+    // Привязка лички: пользователь жмёт Start у бота, док ловит это сообщение через getUpdates.
+    async function linkTestDm() {
+      if (TestPost.linking) { TestPost.linking.cancelled = true; return; }
+      const box = $('testDmLinkBox');
+      const job = { cancelled: false };
+      TestPost.linking = job;
+      renderTestPanel();
+      box.style.display = 'block';
+      box.innerHTML = '⏳ Узнаю имя бота…';
+      const finish = function (html, kind) {
+        TestPost.linking = null;
+        box.innerHTML = html;
+        box.style.color = kind === 'err' ? '#ff7b72' : kind === 'ok' ? '#7ee787' : '';
+        renderTestPanel();
+      };
+      try {
+        const me = await tgRequest(App.config, 'getMe', {});
+        const user = String(me.username || '');
+        let offset = 0;
+        try {
+          const last = await tgRequest(App.config, 'getUpdates', { offset: -1, timeout: 0, allowed_updates: ['message'] });
+          if (Array.isArray(last) && last.length) offset = last[last.length - 1].update_id + 1;
+        } catch (e) {
+          if (e.errorCode === 409) {
+            finish('❌ Бот уже получает сообщения через webhook или другую программу, поэтому док не может «поймать» /start.<br>Выберите «💬 Тест-чат» и впишите свой ID вручную (узнать его можно у <b>@userinfobot</b>, перед этим отправьте нашему боту /start).', 'err');
+            return;
+          }
+          throw e;
+        }
+        const webLink = 'https://t.me/' + user + '?start=chrdk_test';
+        const deadline = Date.now() + 180000;
+        const draw = function () {
+          const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+          box.style.color = '';
+          box.innerHTML = '1) Откройте в Telegram бота <a href="' + escapeHtml(webLink) + '" target="_blank" rel="noopener"><b>@' + escapeHtml(user) + '</b></a> (или найдите его поиском).<br>' +
+            '2) Нажмите <b>«Запустить» / Start</b> или отправьте ему любое сообщение.<br>' +
+            '⏳ Жду сообщение… ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+        };
+        draw();
+        while (!job.cancelled && Date.now() < deadline) {
+          await new Promise(function (r) { setTimeout(r, 2500); });
+          if (job.cancelled) break;
+          draw();
+          let ups = [];
+          try { ups = await tgRequest(App.config, 'getUpdates', { offset: offset, timeout: 0, allowed_updates: ['message'] }); }
+          catch (e) { if (e.errorCode === 409) { finish('❌ Конфликт getUpdates: бота опрашивает другая программа (или включён webhook). Используйте «💬 Тест-чат» с ID вручную.', 'err'); return; } continue; }
+          let found = null;
+          (ups || []).forEach(function (u) {
+            offset = Math.max(offset, u.update_id + 1);
+            const m = u.message;
+            if (m && m.chat && m.chat.type === 'private' && !found) found = m;
+          });
+          if (found) {
+            try { await tgRequest(App.config, 'getUpdates', { offset: offset, timeout: 0, allowed_updates: ['message'] }); } catch (e) {}
+            const name = [found.from && found.from.first_name, found.from && found.from.last_name].filter(Boolean).join(' ') || (found.from && found.from.username ? '@' + found.from.username : '');
+            App.config.test.dmChatId = String(found.chat.id);
+            App.config.test.dmName = name;
+            App.config.test.target = 'dm';
+            persistConfig();
+            try { await tgRequest(App.config, 'sendMessage', { chat_id: found.chat.id, text: '✅ CHRDK Autopost: личка привязана! Сюда будут приходить тестовые посты.' }); } catch (e) {}
+            autopilotLog('success', 'telegram', 'Личка для тестовых постов привязана: ' + name + ' (ID ' + found.chat.id + ').');
+            finish('✅ Готово! Тестовые посты будут приходить вам в личку от @' + escapeHtml(user) + '.', 'ok');
+            return;
+          }
+        }
+        finish(job.cancelled ? 'Привязка отменена.' : '⌛ Сообщение от вас не пришло за 3 минуты. Нажмите «🔗 Привязать» ещё раз.', job.cancelled ? '' : 'err');
+      } catch (e) {
+        finish('❌ ' + escapeHtml(e && e.message ? e.message : String(e)), 'err');
+      }
+    }
+
+    function bindTestPostUi() {
+      const panel = $('testPostPanel');
+      const setOpen = function (open) {
+        panel.classList.toggle('open', open);
+        $('btnPublishTest').textContent = open ? '🧪 Тест ▴' : '🧪 Тест ▾';
+        if (open) { renderTestPanel(); if (panel.scrollIntoView) panel.scrollIntoView({ block: 'nearest' }); }
+      };
+      $('btnPublishTest').addEventListener('click', function () { setOpen(!panel.classList.contains('open')); });
+      $('btnTestPanelClose').addEventListener('click', function () { setOpen(false); });
+      document.querySelectorAll('#testTargetSeg .seg-btn').forEach(function (b) {
+        b.addEventListener('click', function () {
+          App.config.test.target = b.dataset.target;
+          if (b.dataset.target === 'channel' && !(Number(App.config.test.autoDeleteSec) > 0)) App.config.test.autoDeleteSec = 60;
+          persistConfig(); renderTestPanel();
+        });
+      });
+      $('chkTestDemoFinal').addEventListener('change', function () { App.config.test.demoFinal = this.checked; persistConfig(); });
+      $('selTestDemoSec').addEventListener('change', function () { App.config.test.demoFinalSec = Number(this.value) || 15; persistConfig(); });
+      $('chkTestAutoDelete').addEventListener('change', function () { App.config.test.autoDeleteSec = this.checked ? (Number($('selTestDeleteSec').value) || 60) : 0; persistConfig(); });
+      $('selTestDeleteSec').addEventListener('change', function () { if ($('chkTestAutoDelete').checked) { App.config.test.autoDeleteSec = Number(this.value) || 60; persistConfig(); } });
+      $('chkTestPin').addEventListener('change', function () { App.config.test.pin = this.checked; persistConfig(); });
+      $('inpTestChatInline').addEventListener('change', function () {
+        App.config.providers.telegram.testChatId = this.value.trim();
+        persistConfig();
+        const f = $('inpTgTestChatId'); if (f) f.value = App.config.providers.telegram.testChatId;
+      });
+      $('btnTestLinkDm').addEventListener('click', linkTestDm);
+      $('btnTestSend').addEventListener('click', runTestPost);
+      $('btnTestCancel').addEventListener('click', cancelTestPending);
+      renderTestPanel();
+    }
+
     function renderHeaderAndBanners() {
       const cfg = App.config;
       const obs = App.obsClient ? App.obsClient.getSnapshot() : App.obs;
@@ -3392,16 +3748,6 @@ export default { fetch: handleRequest };
         finally { this.disabled = false; }
       });
 
-      $('btnPublishTest').addEventListener('click', async function () {
-        this.disabled = true;
-        try {
-          App.config.stream.title = $('inpStreamTitle').value;
-          App.config.stream.category = $('inpStreamCategory').value;
-          persistConfig();
-          await executeStartPublish('test');
-        } catch (err) { showToast(err.message, 'err'); }
-        finally { this.disabled = false; }
-      });
 
       $('btnEndPostNow').addEventListener('click', async function () {
         try { await executeStreamEndAction(); showToast('Пост обновлён (завершение эфира)'); }
@@ -3710,6 +4056,7 @@ export default { fetch: handleRequest };
       bindEvents();
       bindObsConnectionUi();
       bindTelegramRouteUi();
+      bindTestPostUi();
       syncPresetDraftFromServer(true);
       populateSettingsTab(true);
       renderLiveTabFields();
