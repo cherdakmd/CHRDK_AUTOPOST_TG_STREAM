@@ -146,8 +146,8 @@
     .test-status a { color: #79a6ff; }
     .test-status.ok { color: #7ee787; } .test-status.err { color: #ff7b72; } .test-status.info { color: var(--obs-text-muted); }
 
-    .desktop-mode-toggle { display: none; }
-    @media (min-width: 880px) { .desktop-mode-toggle { display: inline-flex; } }
+    .btn.desktop-mode-toggle { display: none; }
+    @media (min-width: 880px) { .btn.desktop-mode-toggle { display: inline-flex; } }
 
     .dock-tabs {
       display: grid; grid-template-columns: repeat(4, 1fr); background: #1a1d24;
@@ -176,19 +176,20 @@
     .autopilot-banner.countdown-end .banner-progress-bar { background: var(--obs-warn); }
     .banner-actions { display: flex; gap: 6px; }
 
-    .dock-body { padding: 8px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
-    .tab-pane { display: none; flex-direction: column; gap: 8px; }
+    .dock-body { padding: 6px; display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+    .tab-pane { display: none; flex-direction: column; gap: 6px; min-width: 0; }
     .tab-pane.active { display: flex; }
 
     .obs-group {
       background: var(--obs-bg-panel); border: 1px solid var(--obs-border); border-radius: var(--radius-md);
-      padding: 9px 10px; display: flex; flex-direction: column; gap: 8px;
+      padding: 7px 8px; display: flex; flex-direction: column; gap: 6px; min-width: 0;
     }
-    .obs-group-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .obs-group-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 5px; min-width: 0; }
     .obs-group-title { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.45px; color: var(--obs-text-muted); }
 
     .field { display: flex; flex-direction: column; gap: 4px; }
-    .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .field-row > *, .field, .toggle-info { min-width: 0; }
     .field label { font-size: 11.5px; color: var(--obs-text-muted); font-weight: 500; display: flex; align-items: center; justify-content: space-between; }
     .obs-input, .obs-select, .obs-textarea {
       width: 100%; background: var(--obs-bg-input); color: var(--obs-text); border: 1px solid var(--obs-border);
@@ -211,8 +212,25 @@
     .btn-primary:hover:not(:disabled) { background: var(--obs-primary-hover); }
     .btn-live { background: var(--obs-live); border-color: #e35656; color: #ffffff; }
     .btn-live:hover:not(:disabled) { background: var(--obs-live-hover); }
-    .btn-row { display: flex; gap: 6px; }
-    .btn-row > .btn-grow { flex: 1; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+    .btn-row > .btn-grow { flex: 1 1 auto; min-width: 0; }
+    .test-row { flex-wrap: wrap; }
+    .dock-brand-row, .header-pills { min-width: 0; }
+    .brand-title { min-width: 0; }
+    #brandTitleText { overflow-wrap: anywhere; }
+    .dock-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .tab-btn { min-width: 0; font-size: 11px; gap: 2px; white-space: nowrap; }
+    .dock-shell, .tab-pane, .obs-group { overflow-wrap: anywhere; }
+
+    /* Настройки по разделам: все элементы остаются в DOM и сохраняют свои обработчики. */
+    .settings-section { background: var(--obs-bg-panel); border: 1px solid var(--obs-border); border-radius: var(--radius-md); min-width: 0; }
+    .settings-section > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; color: var(--obs-text); font-size: 12px; font-weight: 700; user-select: none; }
+    .settings-section > summary::-webkit-details-marker { display: none; }
+    .settings-section > summary::after { content: '▾'; color: var(--obs-text-muted); flex: none; }
+    .settings-section[open] > summary { border-bottom: 1px solid var(--obs-border); }
+    .settings-section[open] > summary::after { content: '▴'; }
+    .settings-section > summary:focus-visible { outline: 2px solid #79a6ff; outline-offset: -2px; }
+    .settings-section > .obs-group { border: 0; background: transparent; border-radius: 0; padding: 8px; }
 
     .route-status-list { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; }
     .route-status-list .rs-row { display: flex; justify-content: space-between; gap: 8px; padding: 3px 6px; border-radius: 4px; background: rgba(255,255,255,0.03); }
@@ -279,6 +297,7 @@
 
     details.obs-details { background: var(--obs-bg-panel); border: 1px solid var(--obs-border); border-radius: var(--radius-md); padding: 7px 10px; }
     details.obs-details summary { cursor: pointer; font-size: 11.5px; font-weight: 600; color: var(--obs-text-muted); user-select: none; list-style: none; display: flex; align-items: center; justify-content: space-between; }
+    details.obs-details summary > .chip { flex-shrink: 0; white-space: nowrap; }
     details.obs-details summary::-webkit-details-marker { display: none; }
     details.obs-details summary::after { content: '▾'; font-size: 12px; }
     details.obs-details[open] summary { margin-bottom: 8px; color: var(--obs-text); }
@@ -300,6 +319,13 @@
     .standalone-note { font-size: 11px; line-height: 1.45; color: #cdd3e0; background: linear-gradient(180deg, rgba(40, 76, 184, 0.20), rgba(31, 34, 41, 0.9)); border: 1px solid rgba(77, 118, 237, 0.5); border-radius: var(--radius-md); padding: 8px 10px; }
     .standalone-note b { color: #9db8ff; }
     code { background: rgba(255, 255, 255, 0.08); padding: 1px 4px; border-radius: 3px; font-size: 10.5px; }
+    @media (max-width: 340px) {
+      .dock-header { padding: 6px; }
+      .tab-btn { font-size: 10.5px; padding: 5px 2px; white-space: normal; overflow-wrap: anywhere; }
+      .dock-body { padding: 5px; }
+      .media-mode-grid { grid-template-columns: 1fr; }
+      .button-edit-bottom { grid-template-columns: minmax(0, 1fr) 75px; }
+    }
   </style>
 </head>
 <body>
@@ -803,6 +829,8 @@
 
         <!-- ==================== TAB 3: НАСТРОЙКИ ==================== -->
         <section id="tab-settings" class="tab-pane">
+          <details id="settingsProfile" class="settings-section">
+            <summary>👤 Профиль стримера / Twitch</summary>
           <div class="obs-group">
             <div class="obs-group-header">
               <span class="obs-group-title">Профиль стримера</span>
@@ -815,7 +843,7 @@
             <div class="field">
               <label for="inpTwitchChannel">🟣 Twitch-канал — откуда брать название и категорию</label>
               <div style="display:flex; gap:6px;">
-                <input type="text" id="inpTwitchChannel" class="obs-input" style="flex:1;" placeholder="ник или https://twitch.tv/ник" autocomplete="off" />
+                <input type="text" id="inpTwitchChannel" class="obs-input" style="flex:1; min-width:0;" placeholder="ник или https://twitch.tv/ник" autocomplete="off" />
                 <button type="button" id="btnTwitchCheck" class="btn btn-sm">Проверить</button>
               </div>
               <span class="hint-text">Пусто = ник берётся из кнопки «Twitch» под постом. Данные отдаёт публичный сервис decapi.me — без входа в Twitch и без ключей.</span>
@@ -839,7 +867,10 @@
               <label class="switch"><input type="checkbox" id="chkTwitchLiveUpdate" checked /><span class="slider"></span></label>
             </div>
           </div>
+          </details>
 
+          <details id="settingsTelegram" class="settings-section">
+            <summary>✈️ Telegram и маршруты</summary>
           <div class="obs-group">
             <div class="obs-group-header">
               <span class="obs-group-title">Telegram Bot API</span>
@@ -955,7 +986,10 @@
             </div>
             <div id="tgTestResult" class="hint-text" style="white-space: pre-line;"></div>
           </div>
+          </details>
 
+          <details id="settingsMultiplatform" class="settings-section">
+            <summary>🌐 Другие платформы</summary>
           <div class="obs-group">
             <div class="obs-group-header">
               <span class="obs-group-title">Мультипостинг (Задел архитектуры)</span>
@@ -975,7 +1009,10 @@
               <span class="status-pill soon">Скоро</span>
             </div>
           </div>
+          </details>
 
+          <details id="settingsObs" class="settings-section">
+            <summary>🔌 Подключение OBS</summary>
           <div class="obs-group">
             <div class="obs-group-header">
               <span class="obs-group-title">Связь с OBS Studio (WebSocket v5)</span>
@@ -1019,7 +1056,10 @@
               чаще всего старая версия CHRDK (скрипт <b>obs-autostart-chrdk.lua</b> в <b>Сервис → Скрипты</b> и процесс <b>node.exe</b>). Удалите их.
             </p>
           </div>
+          </details>
 
+          <details id="settingsAutomation" class="settings-section">
+            <summary>⏱ Автоматика и финал</summary>
           <div class="obs-group">
             <div class="obs-group-header">
               <span class="obs-group-title">Умная автоматика и финал стрима</span>
@@ -1105,7 +1145,10 @@
 
             <button type="button" id="btnSaveAutomation" class="btn btn-primary">💾 Сохранить правила автоматики</button>
           </div>
+          </details>
 
+          <details id="settingsReset" class="settings-section">
+            <summary>🗑 Сброс настроек</summary>
           <div class="obs-group">
             <div class="obs-group-header">
               <span class="obs-group-title">Сброс автономного дока</span>
@@ -1113,6 +1156,8 @@
             <p class="hint-text">Все настройки, пресеты и загруженные файлы хранятся в браузере OBS (IndexedDB).</p>
             <button type="button" id="btnResetAll" class="btn btn-sm">🗑 Сбросить всё и вернуть дефолт</button>
           </div>
+          </details>
+
         </section>
 
         <!-- ==================== TAB 4: ЛОГИ ==================== -->
@@ -3407,7 +3452,7 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
   ============================================================================ */
   (function () {
     'use strict';
-    const APP_VERSION = '2.0.0-beta.4';
+    const APP_VERSION = '2.0.0-beta.5';
     const DEFAULT_STREAMER = 'Стример';
 
     // ----------------------------- Utilities -----------------------------
@@ -5793,6 +5838,7 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       const goSettings = function () {
         const btn = document.querySelector('.dock-tabs .tab-btn[data-tab="settings"]');
         if (btn) btn.click();
+        const section = $('settingsObs'); if (section) section.open = true;
         const target = $('inpObsHost');
         if (target && target.scrollIntoView) target.scrollIntoView({ block: 'center' });
       };
@@ -5842,6 +5888,9 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       view.style.display = show ? 'block' : 'none';
       if (show) {
         view.value = getMirrorSource();
+        const settingsBtn = document.querySelector('.dock-tabs .tab-btn[data-tab="settings"]');
+        if (settingsBtn && App.activeTab !== 'settings') settingsBtn.click();
+        const section = $('settingsTelegram'); if (section) section.open = true;
         const det = $('tgMirrorDetails'); if (det) det.open = true;
         view.focus(); view.select();
       }
@@ -5958,6 +6007,7 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
       $('btnTgHelpDetails').addEventListener('click', function () {
         const btn = document.querySelector('.dock-tabs .tab-btn[data-tab="settings"]');
         if (btn) btn.click();
+        const section = $('settingsTelegram'); if (section) section.open = true;
         const det = $('tgMirrorDetails');
         if (det) { det.open = true; if (det.scrollIntoView) det.scrollIntoView({ block: 'start' }); }
       });
