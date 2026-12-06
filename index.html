@@ -510,6 +510,15 @@
             </div>
           </div>
 
+          <details id="liveReadiness" class="settings-section">
+            <summary>Проверка перед эфиром</summary>
+            <div class="obs-group">
+              <p class="hint-text">Проверяет сохранённые настройки и текущую связь с OBS. Проверка Telegram не публикует пост, но передаёт токен всем включённым маршрутам, в том числе общему зеркалу CHRDK, если оно включено.</p>
+              <button type="button" id="btnReadiness" class="btn btn-primary">Проверить готовность</button>
+              <div id="readinessResult" class="conn-status" role="status" aria-live="polite" style="white-space:pre-wrap">Нажмите кнопку перед эфиром. Проверка не гарантирует успешную отправку.</div>
+            </div>
+          </details>
+
           <details id="liveAutomation" class="settings-section ">
             <summary>⚡ Автопост <span id="liveAutoState" class="section-state"></span></summary>
           <div class="obs-group">
@@ -1189,6 +1198,21 @@
 
             <button type="button" id="btnSaveAutomation" class="btn btn-primary">💾 Сохранить правила автоматики</button>
           </div>
+          </details>
+
+          <details id="settingsBackup" class="settings-section">
+            <summary>Резервная копия настроек</summary>
+            <div class="obs-group">
+              <p class="hint-text">JSON-файл содержит сохранённые настройки, пресеты и загруженные медиа. Несохранённые изменения сначала сохраните. История, очередь и активный эфир не переносятся. Файл может содержать личные ссылки и данные — храните его в безопасном месте.</p>
+              <label class="test-row"><input type="checkbox" id="backupSecrets" /> Включить токены и пароли</label>
+              <p class="hint-text">Секреты сохраняются открытым текстом, без шифрования. Сессия WebSocket не переносится. Без секретов при восстановлении останутся текущие токены и пароль OBS.</p>
+              <div class="btn-row">
+                <button type="button" id="btnBackupExport" class="btn btn-grow">Сохранить в файл</button>
+                <button type="button" id="btnBackupImport" class="btn btn-grow">Восстановить из файла</button>
+              </div>
+              <input type="file" id="backupFile" accept=".json,application/json" style="display:none" />
+              <div id="backupStatus" class="hint-text" role="status" aria-live="polite"></div>
+            </div>
           </details>
 
           <details id="settingsReset" class="settings-section">
@@ -3496,7 +3520,7 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
   ============================================================================ */
   (function () {
     'use strict';
-    const APP_VERSION = '2.0.0';
+    const APP_VERSION = '2.0.1-dev.1';
     const DEFAULT_STREAMER = 'Стример';
 
     // ----------------------------- Utilities -----------------------------
@@ -3806,6 +3830,92 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
     }
     function persistRuntime() {
       try { idbPut('kv', { id: 'runtime', value: App.runtime }); } catch (e) {}
+    }
+
+    // Backups deliberately exclude runtime/queue and the MTProto session.
+    const BACKUP_LIMIT = 100 * 1024 * 1024;
+    function backupSecretPaths(config, source) {
+      config.obs.password = source.obs.password;
+      config.providers.telegram.botToken = source.providers.telegram.botToken;
+      config.providers.telegram.mtApiId = source.providers.telegram.mtApiId;
+      config.providers.telegram.mtApiHash = source.providers.telegram.mtApiHash;
+      config.providers.vk.accessToken = source.providers.vk.accessToken;
+      config.providers.max.botToken = source.providers.max.botToken;
+    }
+    function blobDataUrl(blob) {
+      return new Promise(function (resolve, reject) {
+        const reader = new FileReader();
+        reader.onload = function () { resolve(reader.result); };
+        reader.onerror = function () { reject(reader.error || new Error('Ошибка чтения файла')); };
+        reader.readAsDataURL(blob);
+      });
+    }
+    async function makeBackup(includeSecrets) {
+      const config = JSON.parse(JSON.stringify(App.config));
+      if (!includeSecrets) backupSecretPaths(config, createDefaultConfig());
+      const records = await idbAll('files');
+      if (records.reduce(function (n, f) { return n + (f.blob ? f.blob.size : 0); }, 0) > BACKUP_LIMIT * 0.7) throw new Error('Слишком много медиа для одного файла (максимум около 70 МБ).');
+      const files = [];
+      for (const f of records) {
+        if (!(f.blob instanceof Blob)) throw new Error('Не удалось прочитать медиа: ' + f.filename);
+        files.push({ filename: f.filename, kind: f.kind, mime: f.mime, updatedAt: f.updatedAt, data: await blobDataUrl(f.blob) });
+      }
+      return { format: 'chrdk-dock-backup', version: 1, includesSecrets: includeSecrets, config: config, files: files };
+    }
+    // Verify types before merging: a corrupt or unrelated JSON must never replace working settings.
+    function validateShape(value, template) {
+      if (Array.isArray(template)) return Array.isArray(value) && value.every(function (v) { return validateShape(v, template[0]); });
+      if (template && typeof template === 'object') {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+        return Object.keys(value).every(function (key) {
+          return Object.prototype.hasOwnProperty.call(template, key) && validateShape(value[key], template[key]);
+        });
+      }
+      return typeof value === typeof template && (typeof value !== 'number' || Number.isFinite(value));
+    }
+    function parseBackup(text, currentConfig) {
+      const data = JSON.parse(text);
+      if (!data || data.format !== 'chrdk-dock-backup' || data.version !== 1 || typeof data.includesSecrets !== 'boolean' || !Array.isArray(data.files) || !data.config || !validateShape(data.config, createDefaultConfig()) || !Array.isArray(data.config.presets) || !data.config.presets.length) throw new Error('Неверный или неподдерживаемый файл резервной копии.');
+      const config = deepDefaults(data.config);
+      if (!data.includesSecrets) backupSecretPaths(config, currentConfig);
+      const names = new Set();
+      const files = data.files.map(function (f) {
+        if (!f || typeof f.filename !== 'string' || !f.filename || names.has(f.filename) || typeof f.kind !== 'string' || typeof f.mime !== 'string' || typeof f.updatedAt !== 'string' || typeof f.data !== 'string') throw new Error('Некорректные данные медиа.');
+        names.add(f.filename);
+        const match = /^data:([^;,]*);base64,([A-Za-z0-9+/]*={0,2})$/.exec(f.data);
+        if (!match || match[2].length % 4 !== 0) throw new Error('Некорректное содержимое медиа: ' + f.filename);
+        const bin = atob(match[2]);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const blob = new Blob([bytes], { type: match[1] });
+        return { filename: f.filename, kind: f.kind, mime: f.mime, updatedAt: f.updatedAt, sizeBytes: blob.size, blob: blob };
+      });
+      return { config: config, files: files };
+    }
+    async function restoreBackup(backup) {
+      const db = await openDB();
+      return new Promise(function (resolve, reject) {
+        const tx = db.transaction(['kv', 'files'], 'readwrite');
+        tx.objectStore('kv').put({ id: 'config', value: backup.config });
+        backup.files.forEach(function (f) { tx.objectStore('files').put(f); });
+        tx.oncomplete = function () { resolve(); };
+        tx.onabort = tx.onerror = function () { reject(tx.error || new Error('Не удалось сохранить резервную копию')); };
+      });
+    }
+    function readinessSummary() {
+      const c = App.config, obs = App.obsClient;
+      const preset = c.presets.find(function (p) { return p.id === c.stream.activePresetId; });
+      const lines = [];
+      lines.push('OBS: ' + (obs && obs.connected && !obs.simulated ? 'подключён' : 'нет подтверждённого подключения; проверьте OBS WebSocket и пароль'));
+      lines.push('Автопост: ' + (c.automation.autopostEnabled ? 'включён' : 'выключен'));
+      lines.push('Telegram: ' + (!c.providers.telegram.enabled ? 'выключен' : (!normalizeToken(c.providers.telegram.botToken) || !normalizeChatId(c.providers.telegram.chatId) ? 'укажите токен и канал' : 'токен и канал заполнены')));
+      if (App.postQueue) lines.push('Очередь: есть незавершённый пост — проверьте его состояние на вкладке «Эфир».');
+      const cooldown = getCooldownRemainingMinutes();
+      if (cooldown > 0) lines.push('Кулдаун: ещё ' + cooldown + ' мин; автопост может быть пропущен.');
+      if (preset && preset.mediaMode === 'custom_media' && (!preset.customMediaFile || !App.fileRecords.some(function (f) { return f.filename === preset.customMediaFile; }))) lines.push('Обложка: выбранный файл не найден.');
+      if (preset && preset.mediaMode === 'auto_card' && preset.autoCard.customBgFile && !App.fileRecords.some(function (f) { return f.filename === preset.autoCard.customBgFile; })) lines.push('Фон: выбранный файл не найден.');
+      if (preset && !preset.buttons.some(function (b) { return b.enabled && String(b.url || '').trim(); })) lines.push('Ссылки: в выбранном пресете нет включённых кнопок со ссылкой.');
+      return lines.join('\n');
     }
 
     // ----------------------------- OBS WebSocket v5 Client -----------------------------
@@ -7410,6 +7520,54 @@ destroy_session#e7512126 session_id:long = DestroySessionRes;
         populateSettingsTab(true);
         scheduleCardPreviewRefresh();
         showToast('Правила автоматики сохранены! ✓');
+      });
+
+      $('btnReadiness').addEventListener('click', async function () {
+        const out = $('readinessResult');
+        this.disabled = true;
+        out.textContent = readinessSummary() + '\n\nПроверяем Telegram…';
+        try {
+          const tg = App.config.providers.telegram;
+          if (!tg.enabled || !normalizeToken(tg.botToken) || !normalizeChatId(tg.chatId)) out.textContent = readinessSummary() + '\n\nTelegram: проверка связи пропущена — сначала включите и настройте Telegram.';
+          else {
+            const result = await tgTestConnection(App.config);
+            out.textContent = readinessSummary() + '\n\nПроверка Telegram (прочитайте права и маршруты):\n' + result.details + '\n\nПост не отправлялся; проверка не гарантирует публикацию или загрузку обложки.';
+          }
+        } catch (e) { out.textContent = readinessSummary() + '\n\nОшибка проверки Telegram: ' + (e.message || e); }
+        finally { this.disabled = false; }
+      });
+      $('btnBackupExport').addEventListener('click', async function () {
+        const status = $('backupStatus'), secrets = $('backupSecrets').checked;
+        if (secrets && !confirm('Токены и пароли будут записаны в файл открытым текстом. Продолжить?')) return;
+        this.disabled = true; status.textContent = 'Подготавливаем файл…';
+        try {
+          const data = JSON.stringify(await makeBackup(secrets));
+          const backupBlob = new Blob([data], { type: 'application/json' });
+          if (backupBlob.size > BACKUP_LIMIT) throw new Error('Резервная копия слишком велика.');
+          const url = URL.createObjectURL(backupBlob);
+          const a = document.createElement('a'); a.href = url; a.download = 'chrdk-settings-' + new Date().toISOString().slice(0, 10) + '.json';
+          document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+          status.textContent = 'Файл подготовлен. Проверьте папку загрузок браузера или OBS.';
+        } catch (e) { status.textContent = 'Ошибка сохранения: ' + (e.message || e); }
+        finally { this.disabled = false; }
+      });
+      $('btnBackupImport').addEventListener('click', function () { $('backupFile').click(); });
+      $('backupFile').addEventListener('change', async function () {
+        const file = this.files && this.files[0], status = $('backupStatus');
+        this.value = '';
+        if (!file) return;
+        try {
+          if (App.obsClient.streaming || App.postQueue || (App.runtime.activeSession && !App.runtime.activeSession.endedHandled)) throw new Error('Восстанавливайте только после завершения эфира и очереди автопоста.');
+          if (file.size > BACKUP_LIMIT) throw new Error('Файл больше 100 МБ.');
+          status.textContent = 'Проверяем файл…';
+          const text = await new Promise(function (resolve, reject) { const r = new FileReader(); r.onload = function () { resolve(r.result); }; r.onerror = function () { reject(r.error); }; r.readAsText(file); });
+          const backup = parseBackup(text, App.config);
+          if (!confirm('Заменить сохранённые настройки? Медиа с совпадающими именами будут перезаписаны, остальные сохранятся. История и очередь не меняются. После восстановления док перезагрузится. Убедитесь, что эфир не идёт.')) { status.textContent = 'Восстановление отменено.'; return; }
+          if (App.obsClient.streaming || App.postQueue || (App.runtime.activeSession && !App.runtime.activeSession.endedHandled)) throw new Error('Начался эфир или появилась очередь. Восстановление отменено.');
+          await restoreBackup(backup);
+          status.textContent = 'Настройки восстановлены. Перезагрузка…';
+          location.reload();
+        } catch (e) { status.textContent = 'Ошибка восстановления: ' + (e.message || e); }
       });
 
       $('btnResetCooldown').addEventListener('click', function () { resetCooldown(); showToast('Кулдаун сброшен'); });
